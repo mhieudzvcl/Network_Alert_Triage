@@ -1,0 +1,203 @@
+# -*- coding: utf-8 -*-
+"""
+Experiment Runner - Kịch bản chạy thực nghiệm và xuất báo cáo so sánh
+=====================================================================
+
+CLI runner tự động hóa quá trình kiểm thử, chạy song song 3 phương pháp
+(Baseline Rule-based, Baseline TF-IDF, Proposed Embedding+LLM),
+tính toán các chỉ số và xuất bảng kết quả Markdown & biểu đồ.
+
+Usage:
+    python scripts/run_experiment.py --scenario ALL --llm-provider mock
+    python scripts/run_experiment.py --scenario core_router_link_down --alpha 0.65
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+# Thêm đường dẫn project root vào sys.path
+project_root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(project_root))
+
+from src.data_generator.alert_generator import AlertGenerator
+from src.data_generator.fault_scenarios import get_all_scenario_names
+from src.pipeline import AlertPipeline, PipelineConfig
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger("ExperimentRunner")
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="AIOps Alert Clustering & Prioritization Experiment Runner"
+    )
+    parser.add_argument(
+        "--scenario",
+        type=str,
+        default="ALL",
+        help="Tên kịch bản hoặc 'ALL' để chạy toàn bộ benchmark (mặc định: ALL)",
+    )
+    parser.add_argument(
+        "--llm-provider",
+        type=str,
+        default="mock",
+        choices=["mock", "gemini", "openai", "ollama"],
+        help="Backend LLM sử dụng (mặc định: mock)",
+    )
+    parser.add_argument(
+        "--llm-model",
+        type=str,
+        default="gemini-2.0-flash",
+        help="Tên model LLM",
+    )
+    parser.add_argument(
+        "--alpha",
+        type=float,
+        default=0.60,
+        help="Trọng số khoảng cách ngữ nghĩa (mặc định: 0.60)",
+    )
+    parser.add_argument(
+        "--noise-ratio",
+        type=float,
+        default=0.15,
+        help="Tỷ lệ chèn cảnh báo nhiễu (mặc định: 0.15)",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="results",
+        help="Thư mục xuất báo cáo (mặc định: results)",
+    )
+    return parser.parse_args()
+
+
+def plot_comparison_chart(report: dict, output_path: Path) -> None:
+    """Vẽ biểu đồ so sánh các chỉ số giữa 3 phương pháp và lưu thành file PNG."""
+    try:
+        m_rule = report["baseline_rulebased"].get("clustering_metrics", {})
+        m_tfidf = report["baseline_tfidf"].get("clustering_metrics", {})
+        m_prop = report["proposed_system"].get("clustering_metrics", {})
+
+        metrics = ["Reduction Rate (%)", "Recall", "Purity", "ARI", "NMI"]
+        values_rule = [
+            m_rule.get("alert_reduction_rate", 0),
+            m_rule.get("incident_recall", 0) * 100,
+            m_rule.get("clustering_purity", 0) * 100,
+            m_rule.get("adjusted_rand_index", 0) * 100,
+            m_rule.get("normalized_mutual_info", 0) * 100,
+        ]
+        values_tfidf = [
+            m_tfidf.get("alert_reduction_rate", 0),
+            m_tfidf.get("incident_recall", 0) * 100,
+            m_tfidf.get("clustering_purity", 0) * 100,
+            m_tfidf.get("adjusted_rand_index", 0) * 100,
+            m_tfidf.get("normalized_mutual_info", 0) * 100,
+        ]
+        values_prop = [
+            m_prop.get("alert_reduction_rate", 0),
+            m_prop.get("incident_recall", 0) * 100,
+            m_prop.get("clustering_purity", 0) * 100,
+            m_prop.get("adjusted_rand_index", 0) * 100,
+            m_prop.get("normalized_mutual_info", 0) * 100,
+        ]
+
+        x = np.arange(len(metrics))
+        width = 0.25
+
+        fig, ax = plt.subplots(figsize=(10, 6))
+        ax.bar(x - width, values_rule, width, label="Baseline 1 (Rule-based)", color="#94A3B8")
+        ax.bar(x, values_tfidf, width, label="Baseline 2 (TF-IDF + ML)", color="#64748B")
+        ax.bar(x + width, values_prop, width, label="Proposed System (Embedding + LLM)", color="#10B981")
+
+        ax.set_ylabel("Điểm số (%)")
+        ax.set_title("So sánh Hiệu năng giữa các Phương pháp (Đề tài B3)")
+        ax.set_xticks(x)
+        ax.set_xticklabels(metrics)
+        ax.legend()
+        ax.grid(axis="y", linestyle="--", alpha=0.7)
+
+        plt.tight_layout()
+        chart_file = output_path / "metrics_comparison.png"
+        plt.savefig(chart_file, dpi=300)
+        plt.close()
+        logger.info("Đã lưu biểu đồ so sánh: %s", chart_file)
+    except Exception as exc:
+        logger.warning("Không thể vẽ biểu đồ matplotlib: %s", exc)
+
+
+def main() -> None:
+    args = parse_arguments()
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    print("=" * 70)
+    print("  AIOPS EXPERIMENT RUNNER - ĐỀ TÀI B3 (NT539.R11)")
+    print("=" * 70)
+    print(f"• Kịch bản kiểm thử: {args.scenario}")
+    print(f"• LLM Provider:      {args.llm_provider} ({args.llm_model})")
+    print(f"• Trọng số Alpha:    {args.alpha}")
+    print(f"• Tỷ lệ Nhiễu:       {args.noise_ratio}")
+    print(f"• Thư mục kết quả:   {output_dir}")
+    print("-" * 70)
+
+    # 1. Sinh dữ liệu kiểm thử
+    generator = AlertGenerator(seed=42, noise_ratio=args.noise_ratio)
+    if args.scenario.upper() == "ALL":
+        print("[1/3] Đang sinh luồng cảnh báo Benchmark toàn diện...")
+        alerts_df = generator.generate_full_benchmark()
+    else:
+        print(f"[1/3] Đang sinh cảnh báo cho kịch bản '{args.scenario}'...")
+        alerts_df = generator.generate_single_scenario(args.scenario)
+
+    print(f"-> Tổng số cảnh báo cần xử lý: {len(alerts_df)}")
+
+    # 2. Khởi tạo Pipeline & Thực thi thực nghiệm
+    print("[2/3] Khởi chạy Pipeline AIOps và đánh giá đối chứng 3 hệ thống...")
+    config = PipelineConfig(
+        alpha=args.alpha,
+        llm_provider=args.llm_provider,
+        llm_model=args.llm_model,
+        output_dir=str(output_dir),
+    )
+    pipeline = AlertPipeline(config)
+    report = pipeline.run_full_comparison(alerts_df)
+
+    # 3. Xuất kết quả
+    print("[3/3] Xuất báo cáo, bảng Markdown và biểu đồ...")
+    pipeline.export_results(report, output_dir=output_dir)
+    plot_comparison_chart(report, output_dir)
+
+    # In bảng so sánh trực tiếp ra Console
+    print("\n" + "=" * 70)
+    print("  KẾT QUẢ ĐỐI CHỨNG ĐỊNH LƯỢNG (EVALUATION MATRIX)")
+    print("=" * 70)
+    table_rows = report.get("comparison_summary", {}).get("metrics_table", [])
+    format_str = "{:<30} | {:<20} | {:<22} | {:<25}"
+    print(format_str.format("Chỉ số", "Rule-Based", "TF-IDF + ML", "Proposed (AI+LLM)"))
+    print("-" * 105)
+    for row in table_rows:
+        print(format_str.format(
+            row["metric"],
+            row["baseline_rulebased"],
+            row["baseline_tfidf"],
+            row["proposed_system"],
+        ))
+    print("=" * 105)
+    print(f"\n[DONE] Hoàn tất! Báo cáo đầy đủ đã được lưu tại: {output_dir.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
+

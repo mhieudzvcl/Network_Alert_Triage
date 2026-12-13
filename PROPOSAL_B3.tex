@@ -1,0 +1,524 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{geometry}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{url}
+\def\UrlBreaks{\do\/\do-}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{tocloft}
+\usepackage{indentfirst}
+\setlength{\parindent}{1.1cm}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{
+    arrows.meta,
+    positioning,
+    shapes.geometric,
+    calc,
+    backgrounds,
+    fit
+}
+
+\definecolor{CISBlue}{HTML}{174A78}
+\definecolor{CISLightBlue}{HTML}{EDF4FA}
+\definecolor{CISBorder}{HTML}{CCD9E5}
+\definecolor{CISGreen}{HTML}{16803C}
+\definecolor{CISRed}{HTML}{C62828}
+\definecolor{CISOrange}{HTML}{B76E00}
+\definecolor{CISMuted}{HTML}{64748B}
+
+\geometry{a4paper,left=25mm,right=25mm,top=23mm,bottom=23mm}
+\definecolor{UITBlue}{RGB}{0,79,151}
+\definecolor{DarkText}{RGB}{35,45,55}
+\definecolor{PaleBlue}{RGB}{236,245,251}
+\definecolor{CodeBack}{RGB}{245,247,250}
+\definecolor{CodeBorder}{RGB}{205,216,228}
+\definecolor{CodeGreen}{RGB}{10,112,60}
+\hypersetup{colorlinks=true,linkcolor=UITBlue,urlcolor=UITBlue}
+\setlength{\parskip}{0.15cm}
+\setstretch{1.15}
+\emergencystretch=2em
+\setlist[itemize]{leftmargin=1.35cm,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=1.35cm,itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\arraystretch}{1.3}
+
+\lstdefinestyle{reportcode}{
+    backgroundcolor=\color{CodeBack},
+    basicstyle=\ttfamily\footnotesize,
+    frame=single,
+    rulecolor=\color{CodeBorder},
+    columns=fullflexible,
+    keepspaces=true,
+    breaklines=true,
+    showstringspaces=false,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    numbersep=7pt,
+    xleftmargin=7pt,
+    framexleftmargin=7pt,
+    aboveskip=8pt,
+    belowskip=8pt
+}
+\lstset{style=reportcode}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize Báo cáo NT539.R11 -- Proposal Đề tài B3}
+\fancyhead[R]{\footnotesize Gom nhóm và ưu tiên cảnh báo mạng}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14pt}
+
+\newcommand{\reportname}{Nghiên cứu và xây dựng hệ thống gom nhóm, xếp ưu tiên và tóm tắt cảnh báo mạng ứng dụng kỹ thuật Embedding kết hợp Mô hình ngôn ngữ lớn (LLM)}
+
+\renewcommand{\contentsname}{MỤC LỤC}
+\setcounter{tocdepth}{3}
+\setlength{\cftbeforetoctitleskip}{0.0cm}
+\setlength{\cftaftertoctitleskip}{0.25cm}
+\renewcommand{\cfttoctitlefont}{\fontsize{21}{26}\selectfont\bfseries\color{UITBlue}}
+\renewcommand{\cftaftertoctitle}{\par\vspace{0.08cm}{\color{UITBlue}\rule{\textwidth}{1.0pt}}\vspace{0.4cm}}
+\renewcommand{\cftdotsep}{2.0}
+\setlength{\cftbeforesecskip}{9pt}
+\setlength{\cftbeforesubsecskip}{4.0pt}
+\setlength{\cftbeforesubsubsecskip}{1.5pt}
+\setlength{\cftsecindent}{0pt}
+\setlength{\cftsecnumwidth}{3.10cm}
+\setlength{\cftsubsecindent}{0.62cm}
+\setlength{\cftsubsecnumwidth}{1.35cm}
+\setlength{\cftsubsubsecindent}{1.30cm}
+\setlength{\cftsubsubsecnumwidth}{1.65cm}
+\renewcommand{\cftsecpresnum}{CHƯƠNG~}
+\renewcommand{\cftsecaftersnum}{\hspace{0.25em}}
+\renewcommand{\cftsecfont}{\bfseries\color{UITBlue}}
+\renewcommand{\cftsecpagefont}{\bfseries\color{UITBlue}}
+\renewcommand{\cftsubsecfont}{\bfseries\color{DarkText}}
+\renewcommand{\cftsubsecpagefont}{\bfseries\color{DarkText}}
+\renewcommand{\cftsubsubsecfont}{\small\color{DarkText}}
+\renewcommand{\cftsubsubsecpagefont}{\small\color{DarkText}}
+\renewcommand{\cftsecleader}{\cftdotfill{2.0}}
+
+\setlength{\cftbeforelottitleskip}{0pt}
+\setlength{\cftafterlottitleskip}{10pt}
+\renewcommand{\cftlottitlefont}{\fontsize{21}{26}\selectfont\bfseries\color{UITBlue}}
+\renewcommand{\cftafterlottitle}{\par\vspace{0.08cm}{\color{UITBlue}\rule{\textwidth}{1pt}}\vspace{0.4cm}}
+\setlength{\cftbeforeloftitleskip}{0pt}
+\setlength{\cftafterloftitleskip}{10pt}
+\renewcommand{\cftloftitlefont}{\fontsize{21}{26}\selectfont\bfseries\color{UITBlue}}
+\renewcommand{\cftafterloftitle}{\par\vspace{0.08cm}{\color{UITBlue}\rule{\textwidth}{1pt}}\vspace{0.4cm}}
+
+\setlength{\cfttabindent}{0pt}
+\setlength{\cfttabnumwidth}{2.7em}
+\setlength{\cftfigindent}{0pt}
+\setlength{\cftfignumwidth}{2.7em}
+\renewcommand{\cfttabfont}{\color{DarkText}}
+\renewcommand{\cftfigfont}{\color{DarkText}}
+\renewcommand{\cfttabpagefont}{\color{UITBlue}}
+\renewcommand{\cftfigpagefont}{\color{UITBlue}}
+\renewcommand{\cfttableader}{\cftdotfill{2}}
+\renewcommand{\cftfigleader}{\cftdotfill{2}}
+
+\makeatletter
+\renewcommand{\lstlistoflistings}{%
+  \begingroup
+  \parskip\z@ \parindent\z@
+  \section*{\centering\fontsize{21}{26}\selectfont\bfseries\color{UITBlue}\lstlistlistingname}%
+  \noindent{\color{UITBlue}\rule{\textwidth}{1pt}}\par\vspace{0.4cm}
+  \@starttoc{lol}%
+  \endgroup
+}
+\renewcommand*\l@lstlisting[2]{\@dottedtocline{1}{0em}{3em}{#1}{#2}}
+\makeatother
+\fancypagestyle{uit-toc}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\color{UITBlue}\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\footrulewidth}{0pt}%
+}
+
+\renewcommand{\lstlistlistingname}{\makebox[\textwidth][c]{DANH MỤC MÃ NGUỒN}}
+\renewcommand{\lstlistingname}{Mã nguồn}
+
+\begin{document}
+\selectlanguage{vietnamese}
+\renewcommand{\contentsname}{\makebox[\textwidth][c]{MỤC LỤC}}
+\renewcommand{\listtablename}{\makebox[\textwidth][c]{DANH MỤC BẢNG}}
+\renewcommand{\listfigurename}{\makebox[\textwidth][c]{DANH MỤC HÌNH ẢNH}}
+
+% ============================================================
+% TRANG BÌA UIT
+% ============================================================
+
+\begin{titlepage}
+\thispagestyle{empty}
+
+\begin{center}
+
+    {\large\bfseries
+    ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH
+    \par}
+
+    \vspace{0.2cm}
+
+    {\Large\bfseries
+    TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN
+    \par}
+
+    \vspace{0.35cm}
+
+    {\color{UITBlue}
+    \rule{0.95\textwidth}{1.1pt}
+    }
+
+    \vspace{0.5cm}
+
+    \IfFileExists{images/logo/uit-logo.jpg}{
+        \includegraphics[
+            width=4.5cm,
+            height=4.5cm,
+            keepaspectratio
+        ]{images/logo/uit-logo.jpg}
+    }{
+        \fbox{
+            \parbox[c][4.5cm][c]{4.5cm}{
+                \centering
+                \textbf{LOGO UIT}\\[0.2cm]
+                {\small Đại học Công nghệ Thông tin}\\
+                {\small ĐHQG-HCM}
+            }
+        }
+    }
+
+    \vspace{0.5cm}
+
+    {\Huge\bfseries\color{UITBlue}
+    ĐỀ XUẤT ĐỒ ÁN
+    \par}
+
+    \vspace{0.4cm}
+
+    {\Large\bfseries
+    AI ỨNG DỤNG TRONG MẠNG VÀ TRUYỀN THÔNG
+    \par}
+
+    \vspace{0.28cm}
+
+    {\large
+    \textbf{Mã lớp: NT539.R11}
+    \par}
+
+    \vspace{0.28cm}
+
+    {\color{UITBlue}
+    \rule{0.85\textwidth}{0.7pt}
+    }
+
+    \vspace{0.28cm}
+
+    {\large\bfseries
+    TÊN ĐỀ TÀI
+    \par}
+
+    \vspace{0.20cm}
+
+    \begin{minipage}{0.92\textwidth}
+        \centering
+        {\Large\bfseries\color{UITBlue}
+        Nghiên cứu và xây dựng hệ thống gom nhóm, xếp ưu tiên và tóm tắt cảnh báo mạng ứng dụng kỹ thuật Embedding kết hợp Mô hình ngôn ngữ lớn (LLM)
+        \par}
+    \end{minipage}
+
+    \vspace{0.28cm}
+
+    {\color{UITBlue}
+    \rule{0.85\textwidth}{0.7pt}
+    }
+
+    \vspace{0.4cm}
+
+    \begin{minipage}{0.95\textwidth}
+
+        \renewcommand{\arraystretch}{1.6}
+
+        \begin{tabular}{@{}p{5cm}l@{}}
+
+            \textbf{Giảng viên hướng dẫn:}
+            & PGS.TS. Lê Kim Hùng, Lê Phạm Hoàng Trung \\
+
+            \textbf{Sinh viên thực hiện:}
+            & Huỳnh Minh Hiếu -- 23520477 \\
+
+            & Đỗ Ngọc Tường Vân -- 23521770 \\
+
+        \end{tabular}
+
+    \end{minipage}
+    \vfill
+    {\color{UITBlue}\rule{0.65\textwidth}{0.6pt}}\par
+    \vspace{0.20cm}
+    {\normalsize TP. Hồ Chí Minh, năm 2026\par}
+\end{center}
+\end{titlepage}
+
+\pagenumbering{roman}
+\pagestyle{uit-toc}
+\tableofcontents
+\clearpage
+
+\thispagestyle{uit-toc}
+\phantomsection
+\addcontentsline{toc}{section}{Danh mục bảng}
+\listoftables
+\clearpage
+
+\thispagestyle{uit-toc}
+\phantomsection
+\addcontentsline{toc}{section}{Danh mục hình ảnh}
+\listoffigures
+\clearpage
+
+\pagestyle{fancy}
+\pagenumbering{arabic}
+
+% ============================================================
+% CHƯƠNG 1
+% ============================================================
+\section{Bài toán cần giải quyết và Động lực nghiên cứu}
+
+\subsection{Bối cảnh thực tế và Vấn đề bão cảnh báo}
+Trong hạ tầng mạng trung tâm dữ liệu và mạng viễn thông hiện đại, các hệ thống giám sát liên tục thu thập hàng triệu bản ghi sự kiện mỗi ngày từ các thiết bị chuyển mạch, bộ định tuyến, tường lửa và máy chủ dịch vụ. Khi một sự cố nghiêm trọng xảy ra tại thiết bị lõi (chẳng hạn như đứt đường truyền cáp quang trục chính, mất phiên định tuyến BGP hoặc sập switch phân phối), hệ thống sẽ kích hoạt hiện tượng \textbf{"Bão cảnh báo" (Alert Storm)}. 
+
+Hàng trăm đến hàng nghìn cảnh báo thứ cấp liên quan đến việc mất kết nối dịch vụ, tăng độ trễ và mất gói tin đồng loạt bùng phát trong một khoảng thời gian ngắn. Tình trạng này khiến kỹ sư trực ca tại Trung tâm Điều hành Mạng (NOC) và đội ngũ kỹ sư tin cậy hệ thống (SRE) rơi vào trạng thái \textbf{"Bội thực cảnh báo" (Alert Fatigue)}. Kỹ sư vận hành thường phải dành từ 45 đến 90 phút để rà soát thủ công từng dòng log nhằm tìm ra nguyên nhân gốc (Root Cause), làm kéo dài thời gian phục hồi dịch vụ (MTTR) và tăng nguy cơ bỏ sót các sự cố nghiêm trọng ảnh hưởng đến khách hàng.
+
+\subsection{Mục tiêu và Nhiệm vụ của đề tài}
+Đề tài B3 hướng đến mục tiêu xây dựng một hệ sinh thái AIOps thông minh có khả năng tiếp nhận luồng cảnh báo mạng quy mô lớn và tự động hóa quy trình xử lý qua 3 nhiệm vụ trọng tâm:
+\begin{itemize}
+    \item \textbf{Gom nhóm cảnh báo (Clustering):} Tự động phát hiện và liên kết các cảnh báo xuất phát từ cùng một sự cố gốc thành một Incident duy nhất, đồng thời tách biệt hoàn toàn với các cảnh báo nhiễu ngẫu nhiên.
+    \item \textbf{Xếp hạng ưu tiên (Prioritization):} Phân tích mức độ ảnh hưởng của sự cố lên cấu trúc topo mạng và các dịch vụ thiết yếu để gán cấp độ ưu tiên từ P1 (Khẩn cấp) đến P4 (Thấp), giúp kỹ sư phân bổ nguồn lực xử lý chính xác.
+    \item \textbf{Tóm tắt và Hỗ trợ quyết định (Summarization):} Tận dụng năng lực hiểu ngữ cảnh của Mô hình ngôn ngữ lớn (LLM) để tổng hợp diễn biến sự cố, giải thích nguyên nhân gốc khả dĩ và đề xuất danh sách hành động khắc phục tức thì cho người trực ca.
+\end{itemize}
+
+% ============================================================
+% CHƯƠNG 2
+% ============================================================
+\section{Dữ liệu đầu vào và Môi trường triển khai}
+
+\subsection{Cấu trúc dữ liệu cảnh báo (Input và Output)}
+\begin{itemize}
+    \item \textbf{Dữ liệu đầu vào (Input):} Luồng cảnh báo thời gian thực chuẩn định dạng JSON thu thập từ hệ thống giám sát Prometheus Alertmanager hoặc máy chủ Syslog. Mỗi cảnh báo bao gồm các trường thông tin: \texttt{alert\_id} (mã định danh), \texttt{timestamp} (thời gian phát sinh theo chuẩn ISO-8601), \texttt{alert\_name} (tên cảnh báo như LinkDown, HighCPU, BGPNeighborDown), \texttt{instance} (địa chỉ IP hoặc tên thiết bị), \texttt{severity} (mức độ nghiêm trọng: critical, warning, info), \texttt{source} (nguồn sinh cảnh báo) và chuỗi mô tả chi tiết \texttt{description}.
+    \item \textbf{Kết quả đầu ra (Output):} Báo cáo sự cố tổng hợp phục vụ bàn giao ca trực NOC. Mỗi sự cố (Incident) bao gồm danh sách các cảnh báo thành viên, cấp độ ưu tiên chuẩn hóa (P1 đến P4), định vị thiết bị gây lỗi gốc và bản tóm tắt tình trạng kèm các lệnh kỹ thuật khuyến nghị.
+\end{itemize}
+
+\subsection{Môi trường Lab và Kịch bản gieo lỗi có kiểm soát}
+Hệ thống thử nghiệm được triển khai thực tế trên nền tảng container Docker Compose mô phỏng topo mạng doanh nghiệp hoàn chỉnh bao gồm các Core Router chạy giao thức BGP và OSPF, Distribution Switch, máy chủ dịch vụ Web Nginx, API Gateway, máy chủ cơ sở dữ liệu PostgreSQL và máy chủ phân giải tên miền CoreDNS. Ngăn xếp giám sát tập trung sử dụng \textbf{Prometheus, Node Exporter và Alertmanager}.
+
+Để đảm bảo tính khách quan và khoa học trong quá trình đánh giá, nhóm thiết kế công cụ tự động gieo \textbf{10 kịch bản lỗi mạng thực tế có chủ đích}:
+\begin{enumerate}
+    \item Đứt link mạng trên Core Router chính dẫn đến mất kết nối diện rộng.
+    \item Tấn công nghẽn băng thông và tràn ngập lưu lượng (DDoS Traffic Flood).
+    \item Đình chỉ dịch vụ phân giải tên miền CoreDNS gây gián đoạn truy cập API.
+    \item Cạn kiệt bộ nhớ RAM trên máy chủ ứng dụng dẫn đến tiến trình bị tắt (OOM Kill).
+    \item Đứt phiên định tuyến BGP Peering tại router biên kết nối nhà cung cấp dịch vụ Internet.
+    \item Cổng switch bị chập chờn (Port Flapping) gây bất ổn định bảng định tuyến.
+    \item Tràn dung lượng phân vùng ổ đĩa chứa nhật ký trên máy chủ Log Server.
+    \item Chứng chỉ số TLS/HTTPS hết hạn trên cổng Web Application.
+    \item Mất nguồn điện trên toàn bộ tủ Rack chứa máy chủ cơ sở dữ liệu chính.
+    \item Hai sự cố độc lập xảy ra đồng thời nhằm kiểm thử khả năng tách cụm của hệ thống.
+\end{enumerate}
+
+Việc chủ động gieo lỗi vào môi trường lab cung cấp tập \textbf{Ground Truth chính xác 100\%} về thời điểm, thiết bị và nguyên nhân gốc thực tế, làm cơ sở vững chắc để đo đạc các chỉ số Recall và Precision.
+
+% ============================================================
+% CHƯƠNG 3
+% ============================================================
+\section{Thiết kế hệ thống đề xuất}
+
+\subsection{Kiến trúc đường ống xử lý 3 tầng (AI Pipeline)}
+Hệ thống kết hợp hài hòa giữa Machine Learning truyền thống (ưu thế về tốc độ xử lý và chi phí tính toán thấp) với Mô hình ngôn ngữ lớn (ưu thế về suy luận logic và diễn giải ngôn ngữ tự nhiên) theo quy trình 3 tầng phân định rõ ràng. Hình~\ref{fig:auto-architecture} mô tả chi tiết kiến trúc xử lý của hệ thống.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    node distance=6mm,
+    >=Stealth,
+    block/.style={
+        draw=CISBorder,
+        fill=white,
+        rounded corners=2mm,
+        minimum height=9mm,
+        text width=10.5cm,
+        align=center,
+        inner sep=5pt
+    },
+    blueblock/.style={
+        block,
+        draw=CISBlue,
+        fill=CISLightBlue
+    },
+    core/.style={
+        block,
+        draw=CISBlue,
+        fill=CISBlue,
+        text=white
+    },
+    flow/.style={
+        -Stealth,
+        thick,
+        draw=CISBlue
+    }
+]
+
+\node[blueblock] (input) {
+    \textbf{Luồng Cảnh Báo Thời Gian Thực}\\
+    Prometheus Alertmanager Webhook (Cổng 5000) / File log cảnh báo
+};
+
+\node[block, below=of input] (stage1) {
+    \textbf{Tầng 1: Tiền Xử Lý \& Trích Xuất Đặc Trưng (Preprocessing)}\\
+    Làm sạch văn bản, trích xuất thực thể mạng\\
+    Vector hóa ngữ nghĩa (all-MiniLM-L6-v2) \& Tính ma trận thời gian
+};
+
+\draw[flow] (input.south) -- (stage1.north);
+
+\node[core, below=of stage1] (stage2) {
+    \textbf{Tầng 2: Phân Cụm Hybrid (Temporal HDBSCAN)}\\
+    Tính khoảng cách kết hợp: $D = \alpha D_{\text{semantic}} + (1-\alpha) D_{\text{time}}$ ($\alpha = 0.60$)\\
+    Tự động gom cụm sự cố không cần biết trước số $K$ \& Lọc nhiễu
+};
+
+\draw[flow] (stage1.south) -- (stage2.north);
+
+\node[block, below=of stage2] (stage3) {
+    \textbf{Tầng 3: Triage, Phân Tích \& Tóm Tắt bằng LLM}\\
+    Prompt Chain-of-Thought (CoT) có cơ chế Guardrails chống ảo giác\\
+    Định vị nguyên nhân gốc, gán mức ưu tiên P1--P4 và gợi ý hướng xử lý
+};
+
+\draw[flow] (stage2.south) -- (stage3.north);
+
+\node[blueblock, below=of stage3] (output) {
+    \textbf{Giao Diện Vận Hành Trực Quan (Streamlit Dashboard)}\\
+    Báo cáo sự cố bàn giao ca trực, biểu đồ đối chứng hiệu năng
+};
+
+\draw[flow] (stage3.south) -- (output.north);
+
+\end{tikzpicture}
+\caption{Kiến trúc đường ống 3 tầng của hệ thống gom nhóm và ưu tiên cảnh báo mạng}
+\label{fig:auto-architecture}
+\end{figure}
+
+\subsection{Cơ chế phân cụm kết hợp Ngữ nghĩa và Thời gian}
+Trong vận hành mạng, hai cảnh báo thuộc cùng một sự cố bắt buộc phải thỏa mãn đồng thời hai điều kiện: có liên hệ về ngữ nghĩa kỹ thuật và xảy ra gần nhau trong cùng khung thời gian. Do đó, ma trận khoảng cách giữa hai cảnh báo $i$ và $j$ được xác định theo công thức:
+\[
+D(i,j) = \alpha \cdot D_{\text{semantic}}(i,j) + (1-\alpha) \cdot D_{\text{time}}(i,j)
+\]
+trong đó $D_{\text{semantic}}(i,j) = 1 - \cos(\mathbf{e}_i, \mathbf{e}_j)$ là khoảng cách Cosine giữa hai vector nhúng ngôn ngữ trích xuất từ mô hình \texttt{all-MiniLM-L6-v2}. Khoảng cách thời gian được mô hình hóa theo hàm suy giảm mũ:
+\[
+D_{\text{time}}(i,j) = 1 - \exp\left(-\frac{|t_i - t_j|}{\tau}\right)
+\]
+với $\tau$ là hằng số thời gian chuẩn hóa ($\tau = 300$ giây). Trọng số $\alpha = 0.60$ được nhóm tối ưu hóa qua thực nghiệm để cân bằng giữa ngữ cảnh sự kiện và độ gần về thời gian phát sinh. Thuật toán **HDBSCAN** tiếp nhận ma trận khoảng cách $D$ ở dạng \texttt{metric='precomputed'}, tự động tìm ra số lượng cụm sự cố tối ưu và phân tách các cảnh báo nhiễu ngẫu nhiên về nhãn $-1$.
+
+\subsection{Kỹ thuật suy luận nguyên nhân gốc bằng LLM (LLM Reasoning)}
+Từng cụm cảnh báo sau khi phân tách được chuyển đến module LLM (sử dụng Google Gemini 2.0 Flash hoặc mô hình chạy cục bộ Ollama Llama 3). Nhóm áp dụng kỹ thuật **Chain-of-Thought (CoT) Prompting** kết hợp mẫu học ngữ cảnh (Few-shot Examples) buộc mô hình tuân thủ quy trình suy luận 4 bước:
+\begin{enumerate}
+    \item Phân tích thứ tự xuất hiện của các cảnh báo theo trục thời gian để xác định sự kiện kích hoạt đầu tiên.
+    \item Đối chiếu cấu trúc phụ thuộc mạng để khẳng định nguyên nhân gốc (Root Cause).
+    \item Đánh giá phạm vi ảnh hưởng để gán mức ưu tiên chuẩn từ P1 đến P4.
+    \item Xuất bản tóm tắt tình trạng và danh sách khuyến nghị xử lý theo cấu trúc dữ liệu JSON tường minh.
+\end{enumerate}
+
+Để triệt tiêu hiện tượng ảo giác (Hallucination), prompt được thiết lập cơ chế kiểm soát nghiêm ngặt (Guardrails): mô hình chỉ được phép trích dẫn các địa chỉ IP, tên host và tham số lỗi có mặt trong tập cảnh báo đầu vào, nghiêm cấm việc tự suy diễn các thông số hạ tầng không có căn cứ.
+
+% ============================================================
+% CHƯƠNG 4
+% ============================================================
+\section{So sánh với các hệ thống khác (Có LLM và Không có LLM)}
+
+Nhằm chứng minh tính cần thiết và sự vượt trội của giải pháp đề xuất, đề tài xây dựng 2 hệ thống đối chứng (Baselines) hoạt động độc lập trên cùng tập dữ liệu kiểm thử:
+\begin{itemize}
+    \item \textbf{Baseline 1 (Phương pháp luật truyền thống -- Không dùng AI/LLM):} Đại diện cho phương thức vận hành phổ biến tại các trung tâm NOC hiện nay. Hệ thống gom các cảnh báo có cùng tên thiết bị (\texttt{instance}) trong cùng cửa sổ thời gian trượt 5 phút. Mức độ ưu tiên được gán dựa trên nhãn tĩnh (\texttt{critical} $\rightarrow$ P1, \texttt{warning} $\rightarrow$ P2). Bản tóm tắt được tạo bằng cách ghép nối thô các chuỗi văn bản.
+    \item \textbf{Baseline 2 (Machine Learning cổ điển -- Không dùng LLM):} Sử dụng kỹ thuật trích xuất đặc trưng văn bản bằng TF-IDF kết hợp thuật toán phân cụm DBSCAN. Mức độ ưu tiên được tính toán dựa trên tỷ lệ phần trăm cảnh báo mức critical trong cụm và chọn câu mô tả dài nhất làm tóm tắt.
+    \item \textbf{Proposed System (Hệ thống đề xuất -- Hybrid ML kết hợp LLM):} Ứng dụng Embedding và Temporal HDBSCAN cho khâu gom cụm, tích hợp LLM Reasoning cho khâu triage nguyên nhân gốc và sinh tóm tắt thông minh.
+\end{itemize}
+
+Bảng~\ref{tab:comparison} tổng hợp chi tiết các điểm khác biệt cốt lõi giữa hệ thống đề xuất và các phương pháp không sử dụng LLM.
+
+\begin{table}[H]
+\centering\small
+\caption{Bảng đối chứng kỹ thuật giữa hệ thống đề xuất và các phương pháp không dùng LLM}
+\label{tab:comparison}
+\renewcommand{\arraystretch}{1.4}
+\rowcolors{2}{CISLightBlue}{white}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\rowcolor{CISBlue}
+\textcolor{white}{\textbf{Đặc tính đánh giá}} & \textcolor{white}{\textbf{Baseline 1 (Rule-based)}} & \textcolor{white}{\textbf{Baseline 2 (TF-IDF + ML)}} & \textcolor{white}{\textbf{Proposed System (AI + LLM)}} \\
+\midrule
+Cơ chế phân cụm & Gom cứng theo thiết bị và khung thời gian 5 phút & Đo khoảng cách vector từ vựng TF-IDF với DBSCAN & Kết hợp vector ngữ nghĩa Sentence Transformer và thời gian \\
+Khả năng gom lỗi lan truyền đa thiết bị & \textcolor{CISRed}{\textbf{Thất bại hoàn toàn}} (bị chia cắt thành nhiều cụm độc lập) & \textcolor{CISOrange}{\textbf{Kém}} (không nhận diện được khi thông điệp cảnh báo khác nhau) & \textcolor{CISGreen}{\textbf{Xuất sắc}} (nhận diện chính xác chuỗi cascade từ router xuống server) \\
+Phương thức xác định mức độ ưu tiên & Ánh xạ nhãn tĩnh dựa trên thuộc tính severity & Tính toán theo tỷ lệ cảnh báo nghiêm trọng trong cụm & Đánh giá logic dựa trên vị trí thiết bị trong topo mạng và dịch vụ \\
+Chất lượng tóm tắt sự cố & Ghép nối chuỗi thô theo khuôn mẫu cố định & Trích xuất câu mô tả có sẵn trong dữ liệu cảnh báo & Diễn giải nguyên nhân gốc rõ ràng và đề xuất các bước khắc phục \\
+Khả năng mở rộng và thích ứng & Tốn nhiều công sức bảo trì luật khi mạng thay đổi & Phụ thuộc vào từ vựng của tập dữ liệu huấn luyện & Khái quát hóa cao, tự động thích ứng với kịch bản sự cố mới \\
+\bottomrule
+\end{tabularx}
+\rowcolors{2}{}{}
+\end{table}
+
+% ============================================================
+% CHƯƠNG 5
+% ============================================================
+\section{Phương pháp và Tiêu chí đánh giá định lượng}
+
+Nhóm thực hiện đánh giá hiệu năng hệ thống dựa trên tập chỉ số định lượng chặt chẽ bám sát khung rubric môn học:
+\begin{itemize}
+    \item \textbf{Tỷ lệ giảm tải cảnh báo (Alert Reduction Rate):} Đo lường tỷ lệ phần trăm số lượng mục mà kỹ sư trực ca được giảm bớt:
+    \[
+    \text{Reduction Rate} = \frac{N_{\text{alerts}} - N_{\text{incidents}}}{N_{\text{alerts}}} \times 100\%
+    \]
+    Mục tiêu thực nghiệm đạt từ \textbf{75\% đến 90\%}.
+    \item \textbf{Độ bao phủ sự cố thực tế (Incident Recall):} Tỷ lệ số sự cố gốc được hệ thống gom cụm chính xác trên tổng số sự cố được gieo vào lab. Đây là chỉ số an toàn bắt buộc, \textbf{mục tiêu phải đạt từ 95\% trở lên} nhằm đảm bảo không có bất kỳ sự cố nghiêm trọng nào bị bỏ sót.
+    \item \textbf{Chất lượng phân cụm (Clustering Purity và ARI):} Sử dụng Adjusted Rand Index (ARI) và Normalized Mutual Information (NMI) để đo lường mức độ tương đồng giữa nhãn phân cụm dự đoán và nhãn Ground Truth thực tế. Mục tiêu ARI đạt từ 0.80 trở lên.
+    \item \textbf{Đánh giá chất lượng tóm tắt của LLM (Human Evaluation):} Thực hiện chấm chéo độc lập bởi ít nhất 2 thành viên trong nhóm theo Rubric 5 tiêu chuẩn (thang điểm 1 đến 5): (1) Tính chính xác của nguyên nhân gốc; (2) Độ đầy đủ về phạm vi ảnh hưởng; (3) Tính súc tích; (4) Tính khả thi của các bước khắc phục; (5) Mức độ không ảo giác (Hallucination-free). Nhóm tính toán hệ số đồng thuận Cohen's Kappa để đảm bảo tính khách quan.
+    \item \textbf{Độ trễ và Chi phí vận hành:} Đo đạc thời gian xử lý trung bình và số lượng token tiêu thụ trên mỗi cụm sự cố để chứng minh khả năng triển khai thời gian thực tại các trung tâm vận hành mạng.
+\end{itemize}
+
+% ============================================================
+% CHƯƠNG 6
+% ============================================================
+\section{Kế hoạch triển khai chi tiết theo tuần}
+
+Lộ trình thực hiện đồ án được thiết kế bám sát các mốc kiểm tra trong đề cương môn học:
+\begin{itemize}
+    \item \textbf{Buổi 5 (Tuần hiện tại):} Nộp bản đề xuất đồ án hoàn chỉnh; chốt thiết kế kiến trúc và phân công nhiệm vụ nghiên cứu.
+    \item \textbf{Buổi 6 -- 7:} Dựng môi trường lab Docker Compose tích hợp Prometheus và Alertmanager; lập trình kịch bản tự động gieo 10 sự cố mạng và thu thập bộ dữ liệu Ground Truth; hoàn thiện mã nguồn và đo đạc kết quả của \textbf{Baseline 1 (Rule-based)}.
+    \item \textbf{Buổi 8 -- 9 (Mốc Checkpoint):} Cài đặt module tiền xử lý Embedding và thuật toán phân cụm HDBSCAN; hoàn thiện \textbf{Baseline 2 (TF-IDF)}; kết nối API LLM cho module suy luận. \textbf{Báo cáo Checkpoint Buổi 9:} Trình diễn prototype hoạt động thực tế trên các sự cố mẫu và công bố kết quả đối chứng sơ bộ với baseline.
+    \item \textbf{Buổi 10 -- 11:} Tinh chỉnh siêu tham số $\alpha$, hoàn thiện kỹ thuật Prompt Engineering; thực hiện toàn bộ kiểm thử định lượng trên 10 kịch bản; tiến hành đánh giá chất lượng tóm tắt độc lập giữa 2 người chấm.
+    \item \textbf{Buổi 12 -- 14 (Báo cáo cuối kỳ):} Hoàn thiện báo cáo đồ án chi tiết (6 đến 10 trang), đóng gói mã nguồn và tài liệu hướng dẫn chạy lại (README), xây dựng giao diện Dashboard Streamlit phục vụ demo trực tiếp và bảo vệ đồ án trước hội đồng.
+\end{itemize}
+
+\vspace{0.4cm}
+\noindent\begin{tabularx}{\textwidth}{@{}X>{\centering\arraybackslash}p{7.5cm}@{}}
+& \textit{TP. Hồ Chí Minh, ngày 10 tháng 11 năm 2026}\\
+& \textbf{Đại diện nhóm sinh viên thực hiện}\\[18pt]
+& \textbf{Huỳnh Minh Hiếu \quad$\bullet$\quad Đỗ Ngọc Tường Vân}
+\end{tabularx}
+
+\end{document}

@@ -1,0 +1,149 @@
+# =============================================================================
+# Prometheus Configuration - Cấu hình Prometheus
+# Project B3 - Alert Clustering and Prioritization
+# =============================================================================
+# Cấu hình thu thập metrics từ tất cả các thiết bị mạng mô phỏng,
+# node exporter, cAdvisor, và các mục tiêu giám sát khác.
+# =============================================================================
+
+global:
+  scrape_interval: 15s          # Chu kỳ thu thập metrics / Scrape interval
+  evaluation_interval: 15s      # Chu kỳ đánh giá rules / Rule evaluation interval
+  scrape_timeout: 10s           # Timeout cho mỗi lần scrape
+
+  external_labels:
+    cluster: "aiops-lab"
+    project: "alert-clustering-b3"
+
+# =============================================================================
+# Tham chiếu file Alert Rules
+# =============================================================================
+rule_files:
+  - "/etc/prometheus/alert_rules.yml"
+
+# =============================================================================
+# Cấu hình Alertmanager
+# =============================================================================
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - "alertmanager:9093"
+      timeout: 10s
+
+# =============================================================================
+# Cấu hình Scrape - Thu thập metrics từ các nguồn
+# =============================================================================
+scrape_configs:
+
+  # ---------------------------------------------------------------------------
+  # Prometheus tự giám sát chính nó / Prometheus self-monitoring
+  # ---------------------------------------------------------------------------
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels:
+          service: "prometheus"
+          team: "infra"
+
+  # ---------------------------------------------------------------------------
+  # Node Exporter - Metrics hệ thống host
+  # ---------------------------------------------------------------------------
+  - job_name: "node-exporter"
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels:
+          service: "node-exporter"
+          team: "infra"
+          environment: "lab"
+
+  # ---------------------------------------------------------------------------
+  # cAdvisor - Metrics container Docker
+  # ---------------------------------------------------------------------------
+  - job_name: "cadvisor"
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels:
+          service: "cadvisor"
+          team: "infra"
+          environment: "lab"
+
+  # ---------------------------------------------------------------------------
+  # Alert Collector - Bộ thu thập cảnh báo
+  # ---------------------------------------------------------------------------
+  - job_name: "alert-collector"
+    static_configs:
+      - targets: ["alert-collector:5000"]
+        labels:
+          service: "alert-collector"
+          team: "aiops"
+    metrics_path: "/health"
+
+  # ---------------------------------------------------------------------------
+  # Network Devices - Thiết bị mạng mô phỏng
+  # ---------------------------------------------------------------------------
+
+  # Router 01
+  - job_name: "router-01"
+    static_configs:
+      - targets: ["router-01:9101"]
+        labels:
+          device: "router-01"
+          device_type: "router"
+          service: "network"
+          team: "network"
+          location: "dc-01"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+
+  # Switch 01
+  - job_name: "switch-01"
+    static_configs:
+      - targets: ["switch-01:9102"]
+        labels:
+          device: "switch-01"
+          device_type: "switch"
+          service: "network"
+          team: "network"
+          location: "dc-01"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+
+  # Server 01 (Web Server)
+  - job_name: "server-01"
+    static_configs:
+      - targets: ["server-01:9103"]
+        labels:
+          device: "server-01"
+          device_type: "server"
+          service: "web"
+          team: "app"
+          location: "dc-01"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+
+  # Server 02 (Database Server)
+  - job_name: "server-02"
+    static_configs:
+      - targets: ["server-02:9104"]
+        labels:
+          device: "server-02"
+          device_type: "server"
+          service: "database"
+          team: "app"
+          location: "dc-01"
+    metrics_path: "/metrics"
+    scrape_interval: 10s
+
+  # DNS 01
+  - job_name: "dns-01"
+    static_configs:
+      - targets: ["dns-01:9105"]
+        labels:
+          device: "dns-01"
+          device_type: "dns"
+          service: "dns"
+          team: "network"
+          location: "dc-01"
+    metrics_path: "/metrics"
+    scrape_interval: 10s

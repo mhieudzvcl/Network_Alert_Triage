@@ -1,0 +1,18 @@
+# =============================================================================
+# Dockerfile cho Network Simulator
+# Mô phỏng thiết bị mạng và expose Prometheus metrics
+# =============================================================================
+FROM python:3.11-alpine
+
+WORKDIR /app
+
+# Cài đặt dependencies
+RUN pip install --no-cache-dir prometheus_client flask requests
+
+# Copy script mô phỏng
+COPY src/network_sim/simulator.py /app/simulator.py
+
+# Expose metrics port (sẽ được override bởi biến môi trường)
+EXPOSE 9101-9105
+
+CMD ["python", "/app/simulator.py"]

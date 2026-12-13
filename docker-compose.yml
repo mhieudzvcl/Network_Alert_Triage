@@ -1,0 +1,320 @@
+# =============================================================================
+# Docker Compose - Alert Clustering and Prioritization Lab Environment
+# Project B3 - NT539.R11 - AI Ứng dụng
+# =============================================================================
+# Môi trường lab hoàn chỉnh bao gồm: Prometheus, Alertmanager, Node Exporter,
+# cAdvisor, Grafana, mô phỏng mạng, và bộ thu thập cảnh báo.
+# =============================================================================
+
+version: "3.8"
+
+networks:
+  monitoring-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  prometheus_data: {}
+  grafana_data: {}
+  alert_data: {}
+
+services:
+  # ===========================================================================
+  # Prometheus - Hệ thống giám sát và thu thập metrics
+  # ===========================================================================
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-lifecycle"
+      - "--web.console.libraries=/etc/prometheus/console_libraries"
+      - "--web.console.templates=/etc/prometheus/consoles"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.0.10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.50"
+        reservations:
+          memory: 256M
+
+  # ===========================================================================
+  # Alertmanager - Quản lý và định tuyến cảnh báo
+  # ===========================================================================
+  alertmanager:
+    image: prom/alertmanager:v0.26.0
+    container_name: alertmanager
+    restart: unless-stopped
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./config/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+      - "--web.listen-address=:9093"
+    depends_on:
+      - alert-collector
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.0.11
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.25"
+
+  # ===========================================================================
+  # Node Exporter - Thu thập metrics hệ thống host
+  # ===========================================================================
+  node-exporter:
+    image: prom/node-exporter:v1.7.0
+    container_name: node-exporter
+    restart: unless-stopped
+    ports:
+      - "9100:9100"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.0.12
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.15"
+
+  # ===========================================================================
+  # cAdvisor - Giám sát metrics container
+  # ===========================================================================
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.47.2
+    container_name: cadvisor
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    privileged: true
+    devices:
+      - /dev/kmsg
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.0.13
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+
+  # ===========================================================================
+  # Grafana - Trực quan hóa dữ liệu (tùy chọn)
+  # ===========================================================================
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.0.14
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+
+  # ===========================================================================
+  # Alert Collector - Bộ thu thập cảnh báo qua webhook
+  # ===========================================================================
+  alert-collector:
+    build:
+      context: .
+      dockerfile: Dockerfile.alert-collector
+    container_name: alert-collector
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - alert_data:/app/data
+    environment:
+      - FLASK_ENV=production
+      - ALERT_STORAGE_PATH=/app/data/alerts.json
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.0.20
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.15"
+
+  # ===========================================================================
+  # Mô phỏng mạng - Các thiết bị mạng ảo
+  # Network Simulation - Virtual network devices
+  # ===========================================================================
+
+  # Router 01 - Bộ định tuyến
+  router-01:
+    build:
+      context: .
+      dockerfile: Dockerfile.network-sim
+    container_name: router-01
+    restart: unless-stopped
+    hostname: router-01
+    environment:
+      - DEVICE_TYPE=router
+      - DEVICE_NAME=router-01
+      - METRICS_PORT=9101
+      - FAILURE_RATE=0.05
+      - CPU_BASELINE=30
+      - MEMORY_BASELINE=40
+    ports:
+      - "9101:9101"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.1.1
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.10"
+
+  # Switch 01 - Bộ chuyển mạch
+  switch-01:
+    build:
+      context: .
+      dockerfile: Dockerfile.network-sim
+    container_name: switch-01
+    restart: unless-stopped
+    hostname: switch-01
+    environment:
+      - DEVICE_TYPE=switch
+      - DEVICE_NAME=switch-01
+      - METRICS_PORT=9102
+      - FAILURE_RATE=0.03
+      - CPU_BASELINE=20
+      - MEMORY_BASELINE=30
+    ports:
+      - "9102:9102"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.1.2
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.10"
+
+  # Server 01 - Máy chủ web
+  server-01:
+    build:
+      context: .
+      dockerfile: Dockerfile.network-sim
+    container_name: server-01
+    restart: unless-stopped
+    hostname: server-01
+    environment:
+      - DEVICE_TYPE=server
+      - DEVICE_NAME=server-01
+      - METRICS_PORT=9103
+      - FAILURE_RATE=0.04
+      - CPU_BASELINE=50
+      - MEMORY_BASELINE=60
+      - SERVICE_TYPE=web
+    ports:
+      - "9103:9103"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.1.3
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.10"
+
+  # Server 02 - Máy chủ cơ sở dữ liệu
+  server-02:
+    build:
+      context: .
+      dockerfile: Dockerfile.network-sim
+    container_name: server-02
+    restart: unless-stopped
+    hostname: server-02
+    environment:
+      - DEVICE_TYPE=server
+      - DEVICE_NAME=server-02
+      - METRICS_PORT=9104
+      - FAILURE_RATE=0.04
+      - CPU_BASELINE=45
+      - MEMORY_BASELINE=70
+      - SERVICE_TYPE=database
+    ports:
+      - "9104:9104"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.1.4
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.10"
+
+  # DNS 01 - Máy chủ DNS
+  dns-01:
+    build:
+      context: .
+      dockerfile: Dockerfile.network-sim
+    container_name: dns-01
+    restart: unless-stopped
+    hostname: dns-01
+    environment:
+      - DEVICE_TYPE=dns
+      - DEVICE_NAME=dns-01
+      - METRICS_PORT=9105
+      - FAILURE_RATE=0.02
+      - CPU_BASELINE=15
+      - MEMORY_BASELINE=25
+      - SERVICE_TYPE=dns
+    ports:
+      - "9105:9105"
+    networks:
+      monitoring-net:
+        ipv4_address: 172.28.1.5
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.10"

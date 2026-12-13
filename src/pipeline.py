@@ -1,0 +1,418 @@
+# -*- coding: utf-8 -*-
+"""
+Main Pipeline - Điều phối toàn bộ quy trình AIOps Alert Clustering and Prioritization
+===================================================================================
+
+Kết nối các thành phần:
+1. Data Preprocessing & Embedding (Tiền xử lý & Trích xuất đặc trưng)
+2. Hybrid Clustering (Phân cụm kết hợp Ngữ nghĩa & Thời gian)
+3. LLM Reasoning (Phân tích nguyên nhân gốc, Gán độ ưu tiên & Tóm tắt sự cố)
+4. Baseline Systems (Rule-based và TF-IDF)
+5. Comprehensive Evaluation (Đánh giá định lượng & So sánh)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+import numpy as np
+import pandas as pd
+
+from src.clustering.baseline_clustering import RuleBasedClustering, TFIDFClustering
+from src.clustering.temporal_clustering import TemporalClustering
+from src.evaluation.metrics import (
+    ClusteringEvaluator,
+    ClusteringMetrics,
+    ComparisonReport,
+    LLMMetrics,
+)
+from src.llm.llm_client import IncidentAnalysis, LLMClient, TriageReport
+from src.llm.mock_llm import MockLLMClient
+from src.preprocessing.preprocessor import AlertPreprocessor
+
+logger = logging.getLogger(__name__)
+
+
+# =============================================================================
+# Pipeline Configuration Dataclass
+# =============================================================================
+
+@dataclass
+class PipelineConfig:
+    """Cấu hình toàn bộ tham số cho Pipeline AIOps."""
+
+    # Hybrid distance weights / Trọng số khoảng cách kết hợp
+    alpha: float = 0.6  # Trọng số ngữ nghĩa (0.0 đến 1.0), 1-alpha là thời gian
+
+    # HDBSCAN clustering parameters / Tham số phân cụm HDBSCAN
+    min_cluster_size: int = 2
+    min_samples: int = 1
+    noise_reassign_threshold: float = 0.40
+
+    # Rule-based baseline parameters
+    rule_time_window_seconds: float = 300.0
+
+    # TF-IDF baseline parameters
+    tfidf_max_features: int = 500
+    tfidf_eps: float = 0.5
+    tfidf_min_samples: int = 2
+
+    # LLM settings
+    llm_provider: str = "mock"  # "mock" | "gemini" | "openai" | "ollama"
+    llm_model: str = "gemini-2.0-flash"
+    llm_api_key: Optional[str] = None
+    llm_base_url: Optional[str] = None
+    enable_llm: bool = True
+
+    # Output directory
+    output_dir: str = "results"
+
+
+# =============================================================================
+# Alert Pipeline Class
+# =============================================================================
+
+class AlertPipeline:
+    """
+    Bộ điều phối toàn diện cho bài toán Gom nhóm và Ưu tiên Cảnh báo (B3).
+    """
+
+    def __init__(self, config: Optional[PipelineConfig] = None) -> None:
+        self.config = config or PipelineConfig()
+        self.preprocessor = AlertPreprocessor()
+        self.evaluator = ClusteringEvaluator()
+
+        # Khởi tạo LLM Client tương ứng
+        if self.config.llm_provider.lower() == "mock":
+            self.llm_client: Union[LLMClient, MockLLMClient] = MockLLMClient(
+                provider="mock",
+                model=self.config.llm_model,
+            )
+        else:
+            self.llm_client = LLMClient(
+                provider=self.config.llm_provider,
+                api_key=self.config.llm_api_key,
+                model=self.config.llm_model,
+                base_url=self.config.llm_base_url,
+            )
+
+        logger.info(
+            "AlertPipeline initialized with provider: %s, alpha: %.2f",
+            self.config.llm_provider,
+            self.config.alpha,
+        )
+
+    def run_proposed_system(
+        self,
+        alerts_df: pd.DataFrame,
+    ) -> Dict[str, Any]:
+        """
+        Thực thi Hệ thống Đề xuất (Proposed System):
+        Embedding + Temporal Distance + HDBSCAN + LLM Reasoning.
+        """
+        start_time = time.monotonic()
+        df = alerts_df.copy().reset_index(drop=True)
+        n_alerts = len(df)
+
+        if n_alerts == 0:
+            raise ValueError("alerts_df trống, không thể thực thi pipeline.")
+
+        logger.info("Chạy Proposed System trên %d alerts...", n_alerts)
+
+        # 1. Tiền xử lý & Trích xuất đặc trưng
+        prep_df = self.preprocessor.preprocess(df)
+        embeddings = self.preprocessor.compute_embeddings()
+        timestamps = self.preprocessor.timestamps
+
+        # 2. Tính ma trận khoảng cách kết hợp (Hybrid Distance Matrix)
+        combined_dist = self.preprocessor.compute_combined_distance_matrix(
+            alpha=self.config.alpha
+        )
+
+        # 3. Phân cụm với Temporal HDBSCAN
+        clusterer = TemporalClustering(
+            min_cluster_size=self.config.min_cluster_size,
+            min_samples=self.config.min_samples,
+            metric="precomputed",
+            noise_reassign_threshold=self.config.noise_reassign_threshold,
+        )
+        clusterer.fit(combined_dist, metadata=prep_df)
+        predicted_labels = clusterer.labels_
+        clusters_map = clusterer.get_clusters()
+
+        # 4. Phân tích nguyên nhân gốc & Tóm tắt bằng LLM cho từng cụm
+        incidents: List[IncidentAnalysis] = []
+        cluster_summaries: List[Dict[str, Any]] = []
+
+        if self.config.enable_llm:
+            for cid, alert_indices in sorted(clusters_map.items()):
+                if cid == -1 and len(alert_indices) > 0:
+                    # Cụm nhiễu, xử lý riêng hoặc bỏ qua triage khẩn cấp
+                    continue
+
+                cluster_alerts = [df.iloc[i].to_dict() for i in alert_indices]
+                analysis = self.llm_client.analyze_cluster(
+                    alerts=cluster_alerts,
+                    cluster_id=f"cluster_{cid}",
+                )
+                incidents.append(analysis)
+                cluster_summaries.append(analysis.to_dict())
+
+            # Báo cáo tổng thể Triage ca trực
+            triage_report = self.llm_client.batch_triage(incidents=incidents)
+        else:
+            triage_report = None
+
+        elapsed_seconds = round(time.monotonic() - start_time, 3)
+
+        # 5. Đánh giá chất lượng nếu có nhãn Ground Truth
+        clustering_metrics: Optional[ClusteringMetrics] = None
+        llm_metrics: Optional[LLMMetrics] = None
+
+        if "ground_truth_incident_id" in df.columns:
+            gt_labels = self._encode_labels(df["ground_truth_incident_id"])
+            root_indices = df.index[df.get("is_root_cause", False) == True].tolist()
+
+            clustering_metrics = self.evaluator.evaluate_clustering(
+                predicted_labels=predicted_labels,
+                ground_truth_labels=gt_labels,
+                root_cause_indices=root_indices,
+            )
+
+        result = {
+            "system_name": "Proposed System (Embedding + HDBSCAN + LLM)",
+            "n_alerts": n_alerts,
+            "n_clusters": clusterer.n_clusters_,
+            "predicted_labels": predicted_labels.tolist(),
+            "clusters_map": {str(k): v for k, v in clusters_map.items()},
+            "incidents": [inc.to_dict() for inc in incidents],
+            "triage_report": triage_report.to_dict() if triage_report else None,
+            "clustering_metrics": clustering_metrics.to_dict() if clustering_metrics else None,
+            "llm_metrics": llm_metrics.to_dict() if llm_metrics else None,
+            "execution_time_seconds": elapsed_seconds,
+        }
+        return result
+
+    def run_baseline_rulebased(
+        self,
+        alerts_df: pd.DataFrame,
+    ) -> Dict[str, Any]:
+        """
+        Thực thi Hệ thống Baseline 1: Rule-based Clustering (Truyền thống không LLM).
+        Gom nhóm theo: Cùng thiết bị (instance) + Khung thời gian (time_window).
+        """
+        start_time = time.monotonic()
+        df = alerts_df.copy().reset_index(drop=True)
+        n_alerts = len(df)
+
+        logger.info("Chạy Baseline Rule-based trên %d alerts...", n_alerts)
+
+        baseline = RuleBasedClustering(
+            time_window_seconds=self.config.rule_time_window_seconds
+        )
+        baseline.fit(df)
+        predicted_labels = baseline.labels_
+        clusters_map = baseline.get_clusters()
+        summaries = baseline.get_all_cluster_summaries()
+
+        elapsed_seconds = round(time.monotonic() - start_time, 3)
+
+        clustering_metrics: Optional[ClusteringMetrics] = None
+        if "ground_truth_incident_id" in df.columns:
+            gt_labels = self._encode_labels(df["ground_truth_incident_id"])
+            root_indices = df.index[df.get("is_root_cause", False) == True].tolist()
+            clustering_metrics = self.evaluator.evaluate_clustering(
+                predicted_labels=predicted_labels,
+                ground_truth_labels=gt_labels,
+                root_cause_indices=root_indices,
+            )
+
+        return {
+            "system_name": "Baseline 1: Rule-Based (Same Device + 5m Window)",
+            "n_alerts": n_alerts,
+            "n_clusters": baseline.n_clusters_,
+            "predicted_labels": predicted_labels.tolist(),
+            "clusters_map": {str(k): v for k, v in clusters_map.items()},
+            "summaries": summaries,
+            "clustering_metrics": clustering_metrics.to_dict() if clustering_metrics else None,
+            "execution_time_seconds": elapsed_seconds,
+        }
+
+    def run_baseline_tfidf(
+        self,
+        alerts_df: pd.DataFrame,
+    ) -> Dict[str, Any]:
+        """
+        Thực thi Hệ thống Baseline 2: TF-IDF + DBSCAN (Machine Learning cổ điển không LLM).
+        """
+        start_time = time.monotonic()
+        df = alerts_df.copy().reset_index(drop=True)
+        n_alerts = len(df)
+
+        logger.info("Chạy Baseline TF-IDF trên %d alerts...", n_alerts)
+
+        baseline = TFIDFClustering(
+            max_features=self.config.tfidf_max_features,
+            eps=self.config.tfidf_eps,
+            min_samples=self.config.tfidf_min_samples,
+        )
+        baseline.fit(df)
+        predicted_labels = baseline.labels_
+        clusters_map = baseline.get_clusters()
+        summaries = baseline.get_all_cluster_summaries()
+
+        elapsed_seconds = round(time.monotonic() - start_time, 3)
+
+        clustering_metrics: Optional[ClusteringMetrics] = None
+        if "ground_truth_incident_id" in df.columns:
+            gt_labels = self._encode_labels(df["ground_truth_incident_id"])
+            root_indices = df.index[df.get("is_root_cause", False) == True].tolist()
+            clustering_metrics = self.evaluator.evaluate_clustering(
+                predicted_labels=predicted_labels,
+                ground_truth_labels=gt_labels,
+                root_cause_indices=root_indices,
+            )
+
+        return {
+            "system_name": "Baseline 2: TF-IDF + DBSCAN (Classical ML)",
+            "n_alerts": n_alerts,
+            "n_clusters": baseline.n_clusters_,
+            "predicted_labels": predicted_labels.tolist(),
+            "clusters_map": {str(k): v for k, v in clusters_map.items()},
+            "summaries": summaries,
+            "clustering_metrics": clustering_metrics.to_dict() if clustering_metrics else None,
+            "execution_time_seconds": elapsed_seconds,
+        }
+
+    def run_full_comparison(
+        self,
+        alerts_df: pd.DataFrame,
+    ) -> Dict[str, Any]:
+        """
+        Chạy toàn bộ 3 hệ thống song song trên cùng tập dữ liệu
+        và xuất bảng so sánh chi tiết.
+        """
+        logger.info("=" * 60)
+        logger.info("BẮT ĐẦU THỬ NGHIỆM ĐỐI CHỨNG TOÀN DIỆN (FULL COMPARISON)")
+        logger.info("=" * 60)
+
+        # Chạy từng phương pháp
+        proposed_res = self.run_proposed_system(alerts_df)
+        rule_res = self.run_baseline_rulebased(alerts_df)
+        tfidf_res = self.run_baseline_tfidf(alerts_df)
+
+        # Tạo đối chiếu so sánh
+        comparison_table = self._build_comparison_table(
+            proposed=proposed_res,
+            rule=rule_res,
+            tfidf=tfidf_res,
+        )
+
+        full_report = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "total_alerts": len(alerts_df),
+            "proposed_system": proposed_res,
+            "baseline_rulebased": rule_res,
+            "baseline_tfidf": tfidf_res,
+            "comparison_summary": comparison_table,
+        }
+
+        return full_report
+
+    @staticmethod
+    def _encode_labels(series: pd.Series) -> List[int]:
+        """Mã hóa nhãn dạng chuỗi sang mảng số nguyên."""
+        unique_vals = {val: idx for idx, val in enumerate(series.unique())}
+        return [unique_vals[val] for val in series]
+
+    def _build_comparison_table(
+        self,
+        proposed: Dict[str, Any],
+        rule: Dict[str, Any],
+        tfidf: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Xây dựng bảng tổng kết số liệu so sánh giữa 3 phương pháp."""
+        m_prop = proposed.get("clustering_metrics") or {}
+        m_rule = rule.get("clustering_metrics") or {}
+        m_tfidf = tfidf.get("clustering_metrics") or {}
+
+        metrics_list = [
+            ("Alert Reduction Rate (%)", "alert_reduction_rate", "{:.2f}%"),
+            ("Incident Recall", "incident_recall", "{:.4f}"),
+            ("Incident Precision", "incident_precision", "{:.4f}"),
+            ("Clustering Purity", "clustering_purity", "{:.4f}"),
+            ("Adjusted Rand Index (ARI)", "adjusted_rand_index", "{:.4f}"),
+            ("Normalized Mutual Info (NMI)", "normalized_mutual_info", "{:.4f}"),
+            ("Execution Time (s)", "execution_time_seconds", "{:.3f}s"),
+        ]
+
+        table_rows = []
+        for label, key, fmt in metrics_list:
+            if key == "execution_time_seconds":
+                v_prop = proposed.get(key, 0.0)
+                v_rule = rule.get(key, 0.0)
+                v_tfidf = tfidf.get(key, 0.0)
+            else:
+                v_prop = m_prop.get(key, 0.0)
+                v_rule = m_rule.get(key, 0.0)
+                v_tfidf = m_tfidf.get(key, 0.0)
+
+            table_rows.append({
+                "metric": label,
+                "baseline_rulebased": fmt.format(v_rule),
+                "baseline_tfidf": fmt.format(v_tfidf),
+                "proposed_system": fmt.format(v_prop),
+            })
+
+        return {
+            "metrics_table": table_rows,
+            "detected_clusters": {
+                "rulebased": rule.get("n_clusters", 0),
+                "tfidf": tfidf.get("n_clusters", 0),
+                "proposed": proposed.get("n_clusters", 0),
+            },
+        }
+
+    def export_results(
+        self,
+        report: Dict[str, Any],
+        output_dir: Optional[Union[str, Path]] = None,
+    ) -> Path:
+        """Xuất toàn bộ kết quả phân tích và bảng số liệu ra thư mục kết quả."""
+        out_path = Path(output_dir or self.config.output_dir)
+        out_path.mkdir(parents=True, exist_ok=True)
+
+        # 1. Lưu full report JSON
+        json_file = out_path / "full_experiment_report.json"
+        with open(json_file, "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
+
+        # 2. Lưu bảng so sánh sang Markdown
+        md_file = out_path / "comparison_summary.md"
+        comp = report.get("comparison_summary", {})
+        rows = comp.get("metrics_table", [])
+
+        md_content = [
+            "# BẢNG ĐỐI CHỨNG HIỆU NĂNG HỆ THỐNG AIOPS (ĐỀ TÀI B3)\n",
+            f"**Thời gian chạy:** {report.get('timestamp')}  ",
+            f"**Tổng số cảnh báo thử nghiệm:** {report.get('total_alerts')}  \n",
+            "| Chỉ số đánh giá | Baseline 1 (Rule-Based) | Baseline 2 (TF-IDF + ML) | Proposed (Embedding + LLM) |",
+            "| :--- | :---: | :---: | :---: |",
+        ]
+        for r in rows:
+            md_content.append(
+                f"| **{r['metric']}** | {r['baseline_rulebased']} | {r['baseline_tfidf']} | **{r['proposed_system']}** |"
+            )
+
+        with open(md_file, "w", encoding="utf-8") as f:
+            f.write("\n".join(md_content) + "\n")
+
+        logger.info("Đã xuất báo cáo thử nghiệm ra: %s và %s", json_file, md_file)
+        return out_path
+

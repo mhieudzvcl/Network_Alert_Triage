@@ -1,0 +1,20 @@
+# =============================================================================
+# Dockerfile cho Alert Collector
+# Bộ thu thập cảnh báo từ Alertmanager qua webhook
+# =============================================================================
+FROM python:3.11-alpine
+
+WORKDIR /app
+
+# Cài đặt dependencies
+RUN pip install --no-cache-dir flask requests
+
+# Copy source code
+COPY src/dashboard/alert_collector.py /app/alert_collector.py
+
+# Tạo thư mục data
+RUN mkdir -p /app/data
+
+EXPOSE 5000
+
+CMD ["python", "/app/alert_collector.py"]

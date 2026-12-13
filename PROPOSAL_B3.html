@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Proposal Đồ Án Cuối Kỳ - Đề Tài B3 (NT539.R11)</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 15mm 18mm 15mm 18mm;
+    }
+    body {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 11.5pt;
+      line-height: 1.35;
+      color: #111;
+      margin: 0;
+      padding: 0;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 12px;
+      border-bottom: 2px solid #222;
+      padding-bottom: 8px;
+    }
+    .header h3 {
+      margin: 0 0 3px 0;
+      font-size: 11pt;
+      font-weight: normal;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .header h1 {
+      margin: 2px 0 6px 0;
+      font-size: 14pt;
+      font-weight: bold;
+      color: #0b3954;
+      text-transform: uppercase;
+    }
+    .meta-box {
+      font-size: 10.5pt;
+      margin-bottom: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      padding: 6px 12px;
+      border-radius: 4px;
+    }
+    .meta-box p {
+      margin: 2px 0;
+    }
+    h2 {
+      font-size: 11pt;
+      font-weight: bold;
+      color: #0b3954;
+      text-transform: uppercase;
+      margin: 10px 0 4px 0;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 2px;
+    }
+    p, li {
+      text-align: justify;
+      margin: 3px 0;
+    }
+    ul {
+      margin: 2px 0 4px 18px;
+      padding: 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6px 0;
+      font-size: 10pt;
+    }
+    th, td {
+      border: 1px solid #334155;
+      padding: 4px 6px;
+      vertical-align: top;
+    }
+    th {
+      background-color: #f1f5f9;
+      font-weight: bold;
+      text-align: center;
+    }
+    .text-center {
+      text-align: center;
+    }
+    .code-box {
+      font-family: "Courier New", Courier, monospace;
+      font-size: 8.5pt;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 4px 8px;
+      margin: 4px 0;
+      white-space: pre;
+      line-height: 1.2;
+    }
+    .page-break {
+      page-break-after: always;
+      break-after: page;
+    }
+    @media screen {
+      body {
+        max-width: 800px;
+        margin: 20px auto;
+        padding: 30px;
+        background: #fff;
+        box-shadow: 0 0 10px rgba(0,0,0,0.15);
+      }
+      .page-break {
+        margin: 30px 0;
+        border-top: 2px dashed #94a3b8;
+        position: relative;
+      }
+      .page-break::after {
+        content: "--- HẾT TRANG 1 / SANG TRANG 2 ---";
+        display: block;
+        text-align: center;
+        font-size: 9pt;
+        color: #64748b;
+        margin-top: -10px;
+        background: #fff;
+        width: 250px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="header">
+    <h3>Trường Đại Học Công Nghệ Thông Tin – ĐHQG-HCM</h3>
+    <h3>Khoa Mạng Máy Tính và Truyền Thông</h3>
+    <h1>Bản Đề Xuất Đồ Án Cuối Kỳ (Project Proposal)</h1>
+    <div style="font-size: 10.5pt; font-weight: bold;">MÔN HỌC: AI ỨNG DỤNG TRONG MẠNG VÀ TRUYỀN THÔNG (NT539.R11)</div>
+  </div>
+
+  <!-- META BOX -->
+  <div class="meta-box">
+    <p><strong>Mã đề tài:</strong> B3 &nbsp;|&nbsp; <strong>Độ khó:</strong> ★★☆ (Mức vừa có Baseline & Đánh giá định lượng)</p>
+    <p><strong>Tên đề tài:</strong> <em>Nghiên cứu và xây dựng hệ thống gom nhóm, xếp ưu tiên và tóm tắt cảnh báo mạng ứng dụng kỹ thuật Embedding kết hợp Mô hình ngôn ngữ lớn (LLM)</em></p>
+    <p><strong>English Title:</strong> <em>Network Alert Clustering, Prioritization, and Summarization using Hybrid Embeddings and Large Language Models</em></p>
+    <p><strong>Nhóm sinh viên thực hiện:</strong> [Nhóm ...] &nbsp;|&nbsp; <strong>Thành viên:</strong> 1. [Họ tên 1 - MSSV] &nbsp;•&nbsp; 2. [Họ tên 2 - MSSV] &nbsp;•&nbsp; 3. [Họ tên 3 - MSSV]</p>
+  </div>
+
+  <!-- 1. BÀI TOÁN & ĐỘNG LỰC -->
+  <h2>1. Đặt Vấn Đề và Động Lực Bài Toán (Problem & Motivation)</h2>
+  <p><strong>Bối cảnh thực tế:</strong> Trong các trung tâm dữ liệu (Data Center) và hạ tầng mạng viễn thông quy mô lớn, khi một sự cố xảy ra (ví dụ: đứt cáp core, sập router biên, cạn kiệt tài nguyên máy chủ), hiện tượng <strong>"Bão cảnh báo" (Alert Storm)</strong> lập tức bùng phát. Hàng trăm đến hàng nghìn cảnh báo thứ cấp từ các dịch vụ phụ thuộc liên tục kích hoạt đồng thời.</p>
+  <p><strong>Vấn đề giải quyết:</strong> Kỹ sư trực ca vận hành (NOC/SRE) rơi vào trạng thái <strong>"Bội thực cảnh báo" (Alert Fatigue)</strong>, dẫn đến mất nhiều giờ đồng hồ để lọc tìm nguyên nhân gốc (Root Cause), làm tăng thời gian khôi phục dịch vụ (MTTR) và đối mặt nguy cơ bỏ sót các sự cố nghiêm trọng tiềm ẩn.</p>
+  <p><strong>Mục tiêu đề tài:</strong> Xây dựng hệ thống AIOps tự động tiếp nhận luồng cảnh báo mạng, gom nhóm các cảnh báo bắt nguồn từ cùng một nguyên nhân gốc về chung một sự cố (Incident) duy nhất, tự động gán cấp độ ưu tiên (P1-P4) và sử dụng LLM để viết tóm tắt giải thích nguyên nhân gốc kèm khuyến nghị hành động tức thì cho kỹ sư trực ca.</p>
+
+  <!-- 2. I/O & MÔI TRƯỜNG -->
+  <h2>2. Dữ Liệu Đầu Vào, Đầu Ra và Môi Trường Triển Khai (I/O & Environment)</h2>
+  <ul>
+    <li><strong>Đầu vào (Input):</strong> Luồng cảnh báo thời gian thực chuẩn JSON/Syslog từ hệ thống giám sát. Mỗi bản ghi cảnh báo gồm: <code>timestamp</code>, <code>alert_name</code>, <code>instance</code> (thiết bị/host), <code>severity</code> (critical, warning, info), <code>description</code> và các nhãn quan hệ topology mạng.</li>
+    <li><strong>Đầu ra (Output):</strong> Danh sách các Incident đã gom nhóm. Mỗi incident gồm: (1) Danh sách alert thành viên liên quan; (2) Mức độ ưu tiên chuẩn hóa (P1-Critical đến P4-Low); (3) Bản tóm tắt sự cố (3-5 câu): nguyên nhân gốc khả dĩ, phạm vi ảnh hưởng và các bước khắc phục đề xuất.</li>
+    <li><strong>Môi trường Lab & Dữ liệu Ground Truth:</strong> Triển khai mô phỏng topo mạng doanh nghiệp bằng <strong>Docker Compose / Containerlab</strong> (Core Router, Access Switch, DNS, Web, Database). Giám sát tập trung bằng <strong>Prometheus, Alertmanager</strong>. Nhóm tự thiết kế script gieo 10 kịch bản sự cố có chủ đích (đứt link core, nghẽn đường truyền DDoS, sập DNS, cạn RAM...). Việc tự gieo lỗi giúp nhóm sở hữu <strong>Ground Truth chính xác 100%</strong> làm chuẩn đối chứng khách quan.</li>
+  </ul>
+
+  <!-- 3. KIẾN TRÚC HỆ THỐNG -->
+  <h2>3. Thiết Kế Kiến Trúc Hệ Thống Đề Xuất (System Architecture)</h2>
+  <p>Hệ thống được thiết kế theo <strong>Pipeline phân tầng khoa học</strong> nhằm tối ưu tốc độ, chi phí và độ tin cậy:</p>
+  <div class="code-box">[ Luồng Cảnh Báo (Alertmanager) ] 
+  ──> [ Tầng 1: Tiền Xử Lý & Trích Xuất Đặc Trưng ]
+         ├── Chuẩn hóa dữ liệu text, trích xuất cấu trúc thực thể mạng
+         └── Trích xuất vector ngữ nghĩa (all-MiniLM-L6-v2) + Ma trận khoảng cách thời gian (Temporal Matrix)
+  ──> [ Tầng 2: Gom Cụm Tự Động (Hybrid Machine Learning) ]
+         ├── Tính ma trận khoảng cách kết hợp: D = α*D_semantic + (1-α)*D_time (α = 0.60)
+         └── Thuật toán Temporal HDBSCAN (Tự xác định số cụm tối ưu, tự động lọc điểm nhiễu)
+  ──> [ Tầng 3: Triage, Phân Tích & Tóm Tắt bằng LLM ]
+         ├── Chain-of-Thought (CoT) Prompting với Few-shot Examples + Guardrails kiểm soát ảo giác
+         └── Backend linh hoạt (Google Gemini 2.0 Flash / OpenAI / Local Ollama) xuất Incident Report</div>
+
+  <!-- PHÂN TRANG: HẾT TRANG 1 -->
+  <div class="page-break"></div>
+
+  <!-- 4. SO SÁNH VỚI HỆ THỐNG ĐỐI CHỨNG (BASELINES) -->
+  <h2>4. Hệ Thống Đối Chứng (Baselines for Comparison)</h2>
+  <p>Để chứng minh rõ ràng tính hiệu quả và sự cần thiết của giải pháp AI/LLM, đề tài xây dựng <strong>2 hệ thống đối chứng (Baselines)</strong> chạy song song trên cùng tập dữ liệu thực nghiệm:</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 20%;">Phương pháp</th>
+        <th style="width: 45%;">Cơ chế Gom cụm & Xếp ưu tiên</th>
+        <th style="width: 35%;">Hạn chế / Điểm khác biệt</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Baseline 1<br>(Rule-based truyền thống - Không dùng AI/LLM)</strong></td>
+        <td>Gom theo luật cứng: Các alert có <em>cùng thiết bị (instance)</em> và xuất hiện trong <em>cùng khung thời gian 5 phút</em>. Xếp ưu tiên theo nhãn tĩnh (critical &rarr; P1). Tóm tắt dạng ghép chuỗi thô (template).</td>
+        <td><strong>Thất bại khi có lỗi liên tầng:</strong> Khi Router sập kéo theo 10 Server con cảnh báo mất kết nối, Baseline 1 sẽ tách thành 11 cụm rời rạc thay vì 1 sự cố gốc.</td>
+      </tr>
+      <tr>
+        <td><strong>Baseline 2<br>(ML cổ điển - Không dùng LLM)</strong></td>
+        <td>Vector hóa văn bản cảnh báo bằng <strong>TF-IDF</strong> và gom cụm bằng <strong>DBSCAN</strong> thuần túy. Xếp ưu tiên dựa trên tỷ lệ cảnh báo critical trong cụm. Tóm tắt dạng trích xuất câu mô tả.</td>
+        <td>Không hiểu được ngữ nghĩa sâu giữa các thuật ngữ mạng khác nhau và hoàn toàn không có khả năng suy luận nguyên nhân gốc.</td>
+      </tr>
+      <tr>
+        <td><strong>Proposed System<br>(Hệ thống Đề xuất: Hybrid ML + LLM)</strong></td>
+        <td>Kết hợp <strong>Sentence Embeddings</strong> và <strong>Temporal Distance</strong> qua <strong>HDBSCAN</strong>. Sử dụng <strong>LLM Reasoning</strong> phân tích chuỗi sự kiện, gán độ ưu tiên và viết tóm tắt khuyến nghị.</td>
+        <td>Nhận diện chính xác sự cố cascade đa thiết bị; cung cấp báo cáo giải thích nguyên nhân gốc và bước hành động cụ thể cho kỹ sư.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- 5. TIÊU CHÍ ĐÁNH GIÁ ĐỊNH LƯỢNG -->
+  <h2>5. Phương Pháp và Tiêu Chí Đánh Giá Định Lượng (Evaluation Metrics)</h2>
+  <p>Nhóm tiến hành đánh giá thực nghiệm định lượng bám sát Rubric môn học (chiếm 30% tỷ trọng):</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 25%;">Chỉ số Đánh giá</th>
+        <th style="width: 45%;">Công thức / Phương pháp Đo đạc</th>
+        <th style="width: 30%;">Ý nghĩa & Mục tiêu</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Alert Reduction Rate (%)</strong></td>
+        <td><code>(N_alerts - N_incidents) / N_alerts * 100%</code></td>
+        <td>Mức độ giảm tải số mục kỹ sư phải đọc. Mục tiêu: <strong>75% - 90%</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>Incident Recall</strong></td>
+        <td><code>Số sự cố thật được phát hiện / Tổng số sự cố thật gieo vào</code></td>
+        <td>Đảm bảo không bỏ sót sự cố nghiêm trọng. Mục tiêu: <strong>&ge; 95%</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>Độ tinh khiết cụm (Purity, ARI)</strong></td>
+        <td>Purity, Adjusted Rand Index (ARI), Normalized Mutual Info (NMI)</td>
+        <td>Đo độ chính xác khi gom các alert cùng gốc so với Ground Truth.</td>
+      </tr>
+      <tr>
+        <td><strong>Chất lượng Tóm tắt LLM<br>(Human Evaluation)</strong></td>
+        <td>Chấm theo Rubric 5 tiêu chí (Thang điểm 1-5): (1) Đúng nguyên nhân gốc; (2) Đủ phạm vi; (3) Ngắn gọn; (4) Khả thi; (5) Không bịa đặt (Hallucination-free).</td>
+        <td><strong>Bắt buộc có 2 người chấm độc lập</strong> và tính hệ số tương quan Cohen's Kappa.</td>
+      </tr>
+      <tr>
+        <td><strong>Hiệu năng & Chi phí</strong></td>
+        <td>Thời gian xử lý (Latency) và Số lượng Token sử dụng / Chi phí trên 1.000 alerts.</td>
+        <td>Đảm bảo tính thời gian thực trong môi trường vận hành NOC.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- 6. KẾ HOẠCH TRIỂN KHAI -->
+  <h2>6. Kế Hoạch Triển Khai Chi Tiết Theo Tuần (Weekly Milestones)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 18%;">Mốc thời gian</th>
+        <th style="width: 52%;">Nhiệm vụ Chi tiết</th>
+        <th style="width: 30%;">Sản phẩm Hoàn thành</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="text-center"><strong>Buổi 5</strong><br><em>(Hiện tại)</em></td>
+        <td>Nộp bản Proposal hoàn chỉnh; thống nhất phân công nhiệm vụ và cấu trúc mã nguồn.</td>
+        <td>Bản Proposal 2 trang chuẩn Rubric.</td>
+      </tr>
+      <tr>
+        <td class="text-center"><strong>Buổi 6 - 7</strong></td>
+        <td>Dựng môi trường Lab Docker (Prometheus + Alertmanager); lập trình kịch bản gieo lỗi và thu thập tập dữ liệu Ground Truth; cài đặt và đo đạc kết quả <strong>Baseline 1 (Rule-based)</strong>.</td>
+        <td>Môi trường Lab hoàn chỉnh; Bộ dataset alert có nhãn Ground Truth; Kết quả Baseline 1.</td>
+      </tr>
+      <tr>
+        <td class="text-center"><strong>Buổi 8 - 9</strong><br><em>(Checkpoint)</em></td>
+        <td>Cài đặt pipeline Embedding + Temporal HDBSCAN; cài đặt <strong>Baseline 2 (TF-IDF)</strong>; tích hợp module LLM Reasoning (Gemini/OpenAI); chạy thử nghiệm trên các sự cố đầu tiên.</td>
+        <td><strong>Báo cáo Checkpoint Buổi 9</strong>: Prototype demo chạy được, có kết quả đối chứng sơ bộ.</td>
+      </tr>
+      <tr>
+        <td class="text-center"><strong>Buổi 10 - 11</strong></td>
+        <td>Tối ưu trọng số &alpha; và Prompt CoT; chạy toàn bộ tập kiểm thử benchmark định lượng lớn; thực hiện đánh giá chéo tóm tắt giữa 2 người chấm độc lập.</td>
+        <td>Bảng số liệu hoàn chỉnh, biểu đồ so sánh giữa 3 hệ thống.</td>
+      </tr>
+      <tr>
+        <td class="text-center"><strong>Buổi 12 - 14</strong><br><em>(Báo cáo cuối)</em></td>
+        <td>Hoàn thiện Báo cáo tổng kết đồ án (6 - 10 trang); hoàn thiện Dashboard tương tác Streamlit phục vụ demo trực tiếp; soạn Slide thuyết trình và chuẩn bị phản biện.</td>
+        <td>Báo cáo cuối kỳ, Slide, Video demo, Dashboard trực tiếp sẵn sàng bảo vệ.</td>
+      </tr>
+    </tbody>
+  </table>
+
+</body>
+</html>
+
