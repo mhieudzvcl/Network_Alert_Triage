@@ -23,49 +23,56 @@ import urllib.error
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("FaultInjector")
 
-# Danh sách ánh xạ các kịch bản sang thiết bị và loại lỗi của simulator
+# Danh sách ánh xạ các kịch bản sang thiết bị và loại lỗi của simulator trong docker-compose.yml
 LAB_FAULT_MAPPING = {
     "core_router_link_down": {
-        "device": "core-router-01",
-        "port": 8001,
+        "device": "router-01",
+        "port": 9101,
         "fault_type": "interface_down",
         "duration": 300,
-        "description": "Làm sập interface mạng chính trên Core Router",
+        "description": "Làm sập interface mạng chính trên Core Router (router-01)",
+    },
+    "switch_port_flapping": {
+        "device": "switch-01",
+        "port": 9102,
+        "fault_type": "packet_loss",
+        "duration": 300,
+        "description": "Gây mất gói và chập chờn cổng trên Switch (switch-01)",
     },
     "ddos_traffic_flood": {
-        "device": "web-server-01",
-        "port": 8005,
+        "device": "server-01",
+        "port": 9103,
         "fault_type": "high_cpu",
         "duration": 300,
-        "description": "Tạo tải CPU và băng thông cực đại mô phỏng tấn công mạng",
+        "description": "Tạo tải CPU và băng thông cực đại mô phỏng tấn công DDoS (server-01)",
     },
     "dns_service_failure": {
-        "device": "dns-server-01",
-        "port": 8009,
+        "device": "dns-01",
+        "port": 9105,
         "fault_type": "dns_fail",
         "duration": 300,
-        "description": "Đình chỉ phân giải DNS gây timeout diện rộng",
+        "description": "Đình chỉ phân giải DNS gây timeout diện rộng (dns-01)",
     },
     "memory_leak_oom": {
-        "device": "app-server-01",
-        "port": 8007,
+        "device": "server-02",
+        "port": 9104,
         "fault_type": "high_memory",
         "duration": 300,
-        "description": "Rò rỉ bộ nhớ dẫn tới cạn kiệt RAM",
+        "description": "Rò rỉ bộ nhớ dẫn tới cạn kiệt RAM trên DB Server (server-02)",
     },
     "bgp_session_down": {
-        "device": "core-router-01",
-        "port": 8001,
+        "device": "router-01",
+        "port": 9101,
         "fault_type": "bgp_down",
         "duration": 300,
-        "description": "Làm mất kết nối peering BGP biên",
+        "description": "Làm mất kết nối peering BGP biên (router-01)",
     },
     "disk_space_exhaustion": {
-        "device": "log-server-01",
-        "port": 8011,
+        "device": "server-02",
+        "port": 9104,
         "fault_type": "disk_full",
         "duration": 300,
-        "description": "Làm đầy dung lượng ổ cứng chứa log",
+        "description": "Làm đầy dung lượng ổ cứng (server-02)",
     },
 }
 

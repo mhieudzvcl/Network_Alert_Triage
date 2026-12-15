@@ -14,19 +14,27 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+# Đảm bảo import được package `src` khi chạy bằng `streamlit run src/dashboard/app.py`
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+
+import networkx as nx
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from sklearn.decomposition import PCA
 
 from src.data_generator.alert_generator import AlertGenerator
-from src.data_generator.fault_scenarios import get_all_scenario_names
+from src.data_generator.fault_scenarios import NETWORK_TOPOLOGY, get_all_scenario_names
 from src.pipeline import AlertPipeline, PipelineConfig
 
 # -----------------------------------------------------------------------------
@@ -53,6 +61,180 @@ def get_sample_benchmark_data(scenario_name: str) -> pd.DataFrame:
     if scenario_name == "ALL_BENCHMARK":
         return gen.generate_full_benchmark()
     return gen.generate_single_scenario(scenario_name)
+
+
+def render_topology_html(alerts_df: pd.DataFrame) -> str:
+    """Tạo sơ đồ Topology mạng phân tầng 4 lớp với icon Router/Switch/Server/Cloud bằng SVG."""
+    sev_by_inst: Dict[str, str] = {}
+    count_by_inst: Dict[str, int] = {}
+    top_alert_by_inst: Dict[str, str] = {}
+
+    if not alerts_df.empty and "instance" in alerts_df.columns:
+        for inst, grp in alerts_df.groupby("instance"):
+            inst_s = str(inst)
+            count_by_inst[inst_s] = len(grp)
+            top_alert_by_inst[inst_s] = str(grp.iloc[0].get("alert_name", ""))
+            sevs = set(grp["severity"].str.lower())
+            if "critical" in sevs:
+                sev_by_inst[inst_s] = "critical"
+            elif "warning" in sevs:
+                sev_by_inst[inst_s] = "warning"
+            else:
+                sev_by_inst[inst_s] = "info"
+
+    # Phân tầng cố định (4 layers) để sơ đồ gọn, thẳng hàng và dễ nhìn
+    tiers = [
+        ("border", "Tầng Biên (ISP Border)", 55),
+        ("routers", "Tầng Lõi & Biên (Routers)", 155),
+        ("switches", "Tầng Phân Phối & Truy Cập (Switches)", 265),
+        ("servers", "Tầng Máy Chủ & Dịch Vụ (Servers)", 385),
+    ]
+
+    width = 1120
+    height = 465
+    positions: Dict[str, tuple] = {}
+    node_meta: Dict[str, Dict[str, Any]] = {}
+
+    for cat, _, y in tiers:
+        devices = list(NETWORK_TOPOLOGY.get(cat, {}).keys())
+        n = max(len(devices), 1)
+        margin_x = 65
+        usable_w = width - 2 * margin_x
+        for idx, dev in enumerate(devices):
+            x = margin_x + (idx + 0.5) * (usable_w / n)
+            positions[dev] = (x, y)
+            info = NETWORK_TOPOLOGY[cat][dev]
+            node_meta[dev] = {"cat": cat, "info": info}
+
+    # Thu thập các đường nối
+    edges: List[tuple] = []
+    for cat, devices in NETWORK_TOPOLOGY.items():
+        if not isinstance(devices, dict):
+            continue
+        for dev, info in devices.items():
+            for up in info.get("uplinks", []):
+                if dev in positions and up in positions:
+                    edges.append((up, dev))
+            if "uplink_to" in info and info["uplink_to"] in positions:
+                edges.append((info["uplink_to"], dev))
+            if "connected_to" in info and info["connected_to"] in positions:
+                edges.append((info["connected_to"], dev))
+
+    color_map = {
+        "critical": ("#EF4444", "#7F1D1D", "#FCA5A5"),
+        "warning": ("#F59E0B", "#78350F", "#FDE68A"),
+        "info": ("#3B82F6", "#1E3A8A", "#93C5FD"),
+        "healthy": ("#10B981", "#064E3B", "#6EE7B7"),
+    }
+
+    # Vẽ đường nối cong mượt (cubic bezier)
+    edge_svg = []
+    for src, dst in edges:
+        x1, y1 = positions[src]
+        x2, y2 = positions[dst]
+        mid_y = (y1 + y2) / 2
+        is_err = sev_by_inst.get(src) == "critical" or sev_by_inst.get(dst) == "critical"
+        stroke = "#EF4444" if is_err else "#475569"
+        opacity = "0.75" if is_err else "0.55"
+        dash = 'stroke-dasharray="5,4"' if is_err else ""
+        edge_svg.append(
+            f'<path d="M {x1} {y1} C {x1} {mid_y}, {x2} {mid_y}, {x2} {y2}" '
+            f'fill="none" stroke="{stroke}" stroke-width="1.8" opacity="{opacity}" {dash}/>'
+        )
+
+    # Vẽ các icon thiết bị đúng hình dáng
+    node_svg = []
+    for dev, (x, y) in positions.items():
+        cat = node_meta[dev]["cat"]
+        info = node_meta[dev]["info"]
+        status = sev_by_inst.get(dev, "healthy")
+        cnt = count_by_inst.get(dev, 0)
+        fill_c, dark_c, stroke_c = color_map[status]
+        pulse_cls = "pulse-node" if status == "critical" else ""
+        top_a = top_alert_by_inst.get(dev, "Không có cảnh báo")
+        tooltip = f"{dev} | Role: {info.get('role', cat)} | Rack: {info.get('rack', '-')}" + (
+            f" | {cnt} alerts ({top_a})" if cnt > 0 else " | Bình thường"
+        )
+
+        if cat == "border":
+            # Cloud / ISP icon
+            icon = (
+                f'<path d="M -22 8 C -28 8 -30 -2 -22 -6 C -20 -16 -6 -18 0 -12 '
+                f'C 8 -18 22 -14 22 -4 C 28 -2 28 8 20 8 Z" '
+                f'fill="{dark_c}" stroke="{fill_c}" stroke-width="2.2"/>'
+            )
+        elif cat == "routers":
+            # Cisco-style Router (hình tròn + 4 mũi tên chéo)
+            icon = (
+                f'<circle cx="0" cy="0" r="19" fill="{dark_c}" stroke="{fill_c}" stroke-width="2.4"/>'
+                f'<path d="M -9 -9 L 9 9 M 9 -9 L -9 9" stroke="{stroke_c}" stroke-width="2"/>'
+                f'<circle cx="0" cy="0" r="4" fill="{fill_c}"/>'
+            )
+        elif cat == "switches":
+            # Switch icon (hình chữ nhật bo góc + 2 mũi tên ngược chiều)
+            icon = (
+                f'<rect x="-22" y="-13" width="44" height="26" rx="4" fill="{dark_c}" stroke="{fill_c}" stroke-width="2.2"/>'
+                f'<path d="M -14 -4 L 12 -4 M 8 -8 L 14 -4 L 8 0" fill="none" stroke="{stroke_c}" stroke-width="1.8"/>'
+                f'<path d="M 14 4 L -12 4 M -8 0 L -14 4 L -8 8" fill="none" stroke="{stroke_c}" stroke-width="1.8"/>'
+            )
+        else:
+            # Server / DB rack icon
+            icon = (
+                f'<rect x="-15" y="-18" width="30" height="36" rx="3" fill="{dark_c}" stroke="{fill_c}" stroke-width="2.2"/>'
+                f'<line x1="-10" y1="-9" x2="10" y2="-9" stroke="{stroke_c}" stroke-width="2"/>'
+                f'<line x1="-10" y1="-1" x2="10" y2="-1" stroke="{stroke_c}" stroke-width="2"/>'
+                f'<line x1="-10" y1="7" x2="10" y2="7" stroke="{stroke_c}" stroke-width="2"/>'
+                f'<circle cx="7" cy="13" r="2" fill="{fill_c}"/>'
+            )
+
+        badge = ""
+        if cnt > 0:
+            badge = (
+                f'<circle cx="19" cy="-16" r="9.5" fill="{fill_c}" stroke="#0F172A" stroke-width="1.5"/>'
+                f'<text x="19" y="-12.5" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="bold">{cnt}</text>'
+            )
+
+        node_svg.append(
+            f'<g transform="translate({x}, {y})" class="device-node {pulse_cls}">'
+            f'<title>{tooltip}</title>'
+            f'{icon}{badge}'
+            f'<text x="0" y="31" text-anchor="middle" fill="#E2E8F0" font-size="10.5" font-weight="600">{dev}</text>'
+            f'</g>'
+        )
+
+    # Nhãn tầng bên trái
+    tier_labels = "".join(
+        f'<text x="14" y="{y - 24}" fill="#94A3B8" font-size="10" font-weight="600">{label}</text>'
+        f'<line x1="12" y1="{y - 18}" x2="{width - 12}" y2="{y - 18}" stroke="#1E293B" stroke-width="1"/>'
+        for _, label, y in tiers
+    )
+
+    return f"""
+    <div style="background:#0F172A;border:1px solid #1E293B;border-radius:10px;padding:10px;font-family:system-ui,-apple-system,sans-serif;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding:0 6px;">
+        <span style="color:#F8FAFC;font-weight:700;font-size:14px;">🌐 Sơ đồ Topology Mạng Doanh Nghiệp (4 Tầng)</span>
+        <span style="font-size:12px;color:#CBD5E1;">
+          <span style="color:#EF4444;">●</span> Critical &nbsp;&nbsp;
+          <span style="color:#F59E0B;">●</span> Warning &nbsp;&nbsp;
+          <span style="color:#3B82F6;">●</span> Info &nbsp;&nbsp;
+          <span style="color:#10B981;">●</span> Bình thường
+        </span>
+      </div>
+      <svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;display:block;">
+        <style>
+          .device-node {{ cursor: pointer; transition: transform 0.15s ease; }}
+          @keyframes pulseGlow {{
+            0%, 100% {{ filter: drop-shadow(0 0 3px rgba(239,68,68,0.6)); }}
+            50% {{ filter: drop-shadow(0 0 10px rgba(239,68,68,1)); }}
+          }}
+          .pulse-node {{ animation: pulseGlow 1.8s infinite; }}
+        </style>
+        {tier_labels}
+        {''.join(edge_svg)}
+        {''.join(node_svg)}
+      </svg>
+    </div>
+    """
 
 
 def project_embeddings_2d(embeddings: np.ndarray) -> np.ndarray:
@@ -87,16 +269,16 @@ alpha = st.sidebar.slider(
     "Trọng số Ngữ nghĩa (Alpha):",
     min_value=0.0,
     max_value=1.0,
-    value=0.60,
+    value=0.40,
     step=0.05,
-    help="Alpha = 1.0 (thuần ngữ nghĩa), Alpha = 0.0 (thuần thời gian). Mặc định tối ưu: 0.60"
+    help="Alpha = 1.0 (thuần ngữ nghĩa), Alpha = 0.0 (thuần thời gian). Mặc định tối ưu: 0.40"
 )
 
 min_cluster_size = st.sidebar.number_input(
     "Kích thước cụm tối thiểu (min_cluster_size):",
     min_value=2,
     max_value=10,
-    value=2,
+    value=4,
 )
 
 # Cấu hình Backend LLM
@@ -196,6 +378,9 @@ with tab1:
     )
     fig_timeline.update_layout(xaxis_title="Thời gian (UTC)", yaxis_title="Thiết bị (Instance)")
     st.plotly_chart(fig_timeline, use_container_width=True)
+
+    with st.expander("🌐 Xem Sơ đồ Topology Mạng & Thiết bị bị ảnh hưởng", expanded=True):
+        components.html(render_topology_html(df), height=530, scrolling=False)
 
     with st.expander("📄 Xem bảng dữ liệu cảnh báo chi tiết", expanded=False):
         st.dataframe(

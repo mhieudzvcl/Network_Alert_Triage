@@ -440,21 +440,22 @@ class AlertPreprocessor:
     # ------------------------------------------------------------------
 
     def compute_temporal_matrix(
-        self, timestamps: np.ndarray
+        self, timestamps: np.ndarray, tau_seconds: float = 300.0
     ) -> np.ndarray:
         """Compute a normalized temporal distance matrix between alerts.
 
-        Uses absolute time differences (in nanoseconds, converted from int64
-        datetime representation), then normalizes to [0, 1] range using
-        min-max scaling.
-        Tính ma trận khoảng cách thời gian giữa các cảnh báo, chuẩn hóa về [0, 1].
+        Uses exponential decay:
+            D_time(i, j) = 1 - exp(-|t_i - t_j| / tau)
+        where |t_i - t_j| is in seconds and tau defaults to 300s (5 minutes).
+        Tính ma trận khoảng cách thời gian theo hàm suy giảm mũ, chuẩn hóa về [0, 1).
 
         Args:
             timestamps: 1D numpy array of timestamps as float64
                 (nanoseconds since epoch from pandas datetime64).
+            tau_seconds: Decay constant in seconds (default: 300.0).
 
         Returns:
-            2D numpy array of shape (n, n) with normalized temporal distances.
+            2D numpy array of shape (n, n) with temporal distances in [0, 1).
 
         Raises:
             ValueError: If the timestamps array is empty or has wrong shape.
@@ -468,19 +469,21 @@ class AlertPreprocessor:
         if n == 1:
             return np.zeros((1, 1), dtype=np.float64)
 
-        # Compute pairwise absolute temporal distances
-        # Tính khoảng cách thời gian tuyệt đối theo cặp
-        temporal_distances = squareform(
-            pdist(timestamps.reshape(-1, 1), metric="euclidean")
+        # Convert nanoseconds to seconds and compute pairwise absolute diffs
+        # Chuyển nanosecond sang giây và tính khoảng cách thời gian tuyệt đối theo cặp
+        timestamps_sec = timestamps / 1e9
+        dt_seconds = squareform(
+            pdist(timestamps_sec.reshape(-1, 1), metric="euclidean")
         )
 
-        # Normalize to [0, 1] / Chuẩn hóa về [0, 1]
-        max_dist = temporal_distances.max()
-        if max_dist > 0:
-            temporal_distances = temporal_distances / max_dist
+        # Exponential decay kernel: 1 - exp(-dt / tau)
+        tau = max(float(tau_seconds), 1.0)
+        temporal_distances = 1.0 - np.exp(-dt_seconds / tau)
+        np.fill_diagonal(temporal_distances, 0.0)
 
         logger.info(
-            "Temporal distance matrix computed: shape=%s",
+            "Temporal distance matrix computed (exp decay tau=%.0fs): shape=%s",
+            tau,
             temporal_distances.shape,
         )
         return temporal_distances

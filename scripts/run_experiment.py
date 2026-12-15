@@ -59,14 +59,14 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--llm-model",
         type=str,
-        default="gemini-2.0-flash",
+        default="gemini-3.8-flash",
         help="Tên model LLM",
     )
     parser.add_argument(
         "--alpha",
         type=float,
-        default=0.60,
-        help="Trọng số khoảng cách ngữ nghĩa (mặc định: 0.60)",
+        default=0.40,
+        help="Trọng số khoảng cách ngữ nghĩa (mặc định: 0.40)",
     )
     parser.add_argument(
         "--noise-ratio",

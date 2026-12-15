@@ -48,12 +48,13 @@ class PipelineConfig:
     """Cấu hình toàn bộ tham số cho Pipeline AIOps."""
 
     # Hybrid distance weights / Trọng số khoảng cách kết hợp
-    alpha: float = 0.6  # Trọng số ngữ nghĩa (0.0 đến 1.0), 1-alpha là thời gian
+    alpha: float = 0.40  # Trọng số ngữ nghĩa (0.0 đến 1.0), 1-alpha là thời gian
 
     # HDBSCAN clustering parameters / Tham số phân cụm HDBSCAN
-    min_cluster_size: int = 2
-    min_samples: int = 1
-    noise_reassign_threshold: float = 0.40
+    min_cluster_size: int = 4
+    min_samples: int = 2
+    cluster_selection_epsilon: float = 0.0
+    noise_reassign_threshold: float = 0.55
 
     # Rule-based baseline parameters
     rule_time_window_seconds: float = 300.0
@@ -65,7 +66,7 @@ class PipelineConfig:
 
     # LLM settings
     llm_provider: str = "mock"  # "mock" | "gemini" | "openai" | "ollama"
-    llm_model: str = "gemini-2.0-flash"
+    llm_model: str = "gemini-3.8-flash"
     llm_api_key: Optional[str] = None
     llm_base_url: Optional[str] = None
     enable_llm: bool = True
@@ -95,12 +96,15 @@ class AlertPipeline:
                 model=self.config.llm_model,
             )
         else:
-            self.llm_client = LLMClient(
-                provider=self.config.llm_provider,
-                api_key=self.config.llm_api_key,
-                model=self.config.llm_model,
-                base_url=self.config.llm_base_url,
-            )
+            llm_cfg: Dict[str, str] = {
+                "LLM_PROVIDER": self.config.llm_provider,
+                "LLM_MODEL": self.config.llm_model,
+            }
+            if self.config.llm_api_key:
+                llm_cfg["LLM_API_KEY"] = self.config.llm_api_key
+            if self.config.llm_base_url:
+                llm_cfg["LLM_BASE_URL"] = self.config.llm_base_url
+            self.llm_client = LLMClient(config=llm_cfg)
 
         logger.info(
             "AlertPipeline initialized with provider: %s, alpha: %.2f",
@@ -127,19 +131,21 @@ class AlertPipeline:
 
         # 1. Tiền xử lý & Trích xuất đặc trưng
         prep_df = self.preprocessor.preprocess(df)
-        embeddings = self.preprocessor.compute_embeddings()
+        embeddings = self.preprocessor.compute_embeddings(self.preprocessor.texts)
         timestamps = self.preprocessor.timestamps
 
         # 2. Tính ma trận khoảng cách kết hợp (Hybrid Distance Matrix)
         combined_dist = self.preprocessor.compute_combined_distance_matrix(
-            alpha=self.config.alpha
+            embeddings=embeddings,
+            timestamps=timestamps,
+            alpha=self.config.alpha,
         )
 
         # 3. Phân cụm với Temporal HDBSCAN
         clusterer = TemporalClustering(
             min_cluster_size=self.config.min_cluster_size,
             min_samples=self.config.min_samples,
-            metric="precomputed",
+            cluster_selection_epsilon=self.config.cluster_selection_epsilon,
             noise_reassign_threshold=self.config.noise_reassign_threshold,
         )
         clusterer.fit(combined_dist, metadata=prep_df)
@@ -156,9 +162,14 @@ class AlertPipeline:
                     # Cụm nhiễu, xử lý riêng hoặc bỏ qua triage khẩn cấp
                     continue
 
-                cluster_alerts = [df.iloc[i].to_dict() for i in alert_indices]
+                # Chỉ giữ các trường cảnh báo thực tế (tránh lộ nhãn ground truth và giảm token)
+                _ALERT_COLS = ("alert_id", "timestamp", "alert_name", "severity", "instance", "source", "description")
+                cluster_alerts = [
+                    {k: df.iloc[i][k] for k in _ALERT_COLS if k in df.columns}
+                    for i in alert_indices[:25]
+                ]
                 analysis = self.llm_client.analyze_cluster(
-                    alerts=cluster_alerts,
+                    cluster_alerts,
                     cluster_id=f"cluster_{cid}",
                 )
                 incidents.append(analysis)
@@ -216,7 +227,7 @@ class AlertPipeline:
         baseline = RuleBasedClustering(
             time_window_seconds=self.config.rule_time_window_seconds
         )
-        baseline.fit(df)
+        baseline.fit(metadata=df)
         predicted_labels = baseline.labels_
         clusters_map = baseline.get_clusters()
         summaries = baseline.get_all_cluster_summaries()
@@ -258,11 +269,11 @@ class AlertPipeline:
         logger.info("Chạy Baseline TF-IDF trên %d alerts...", n_alerts)
 
         baseline = TFIDFClustering(
-            max_features=self.config.tfidf_max_features,
-            eps=self.config.tfidf_eps,
-            min_samples=self.config.tfidf_min_samples,
+            tfidf_max_features=self.config.tfidf_max_features,
+            dbscan_eps=self.config.tfidf_eps,
+            dbscan_min_samples=self.config.tfidf_min_samples,
         )
-        baseline.fit(df)
+        baseline.fit(metadata=df)
         predicted_labels = baseline.labels_
         clusters_map = baseline.get_clusters()
         summaries = baseline.get_all_cluster_summaries()
@@ -327,9 +338,19 @@ class AlertPipeline:
 
     @staticmethod
     def _encode_labels(series: pd.Series) -> List[int]:
-        """Mã hóa nhãn dạng chuỗi sang mảng số nguyên."""
-        unique_vals = {val: idx for idx, val in enumerate(series.unique())}
-        return [unique_vals[val] for val in series]
+        """Mã hóa nhãn dạng chuỗi sang mảng số nguyên (-1 cho noise)."""
+        mapping: Dict[Any, int] = {}
+        next_id = 0
+        encoded: List[int] = []
+        for val in series:
+            if str(val).strip().lower() == "noise":
+                encoded.append(-1)
+                continue
+            if val not in mapping:
+                mapping[val] = next_id
+                next_id += 1
+            encoded.append(mapping[val])
+        return encoded
 
     def _build_comparison_table(
         self,

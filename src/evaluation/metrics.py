@@ -412,7 +412,9 @@ class ClusteringEvaluator:
         if len(unique_clusters) == 0:
             return (0.0, 0.0)
 
-        gt_incidents = set(gt.tolist())
+        gt_incidents = {g for g in gt.tolist() if g >= 0}
+        if not gt_incidents:
+            gt_incidents = set(gt.tolist())
 
         # Xây dựng ánh xạ cụm → GT incidents / Build cluster → GT incident mapping
         cluster_dominant_incident: Dict[int, int] = {}

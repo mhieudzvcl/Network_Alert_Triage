@@ -28,7 +28,10 @@ ENV/
 
 # Environment Variables
 .env
-.env.local
+.env.*
+config/.env
+config/.env.*
+!config/.env.example
 
 # IDE
 .vscode/
@@ -38,6 +41,7 @@ ENV/
 
 # Project Results & Data
 results/*.json
+results/*.jsonl
 results/*.csv
 results/*.png
 !results/.gitkeep

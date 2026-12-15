@@ -18,10 +18,16 @@ import pandas as pd
 
 try:
     import hdbscan
-
+    _HDBSCAN_IMPL = "hdbscan"
     _HDBSCAN_AVAILABLE = True
 except ImportError:
-    _HDBSCAN_AVAILABLE = False
+    try:
+        from sklearn.cluster import HDBSCAN as SklearnHDBSCAN
+        _HDBSCAN_IMPL = "sklearn"
+        _HDBSCAN_AVAILABLE = True
+    except ImportError:
+        _HDBSCAN_IMPL = None
+        _HDBSCAN_AVAILABLE = False
 
 from sklearn.metrics import pairwise_distances
 
@@ -131,13 +137,22 @@ class TemporalClustering:
             return self
 
         # Run HDBSCAN / Chạy HDBSCAN
-        self._clusterer = hdbscan.HDBSCAN(
-            min_cluster_size=self.min_cluster_size,
-            min_samples=self.min_samples,
-            metric="precomputed",
-            cluster_selection_epsilon=self.cluster_selection_epsilon,
-            cluster_selection_method=self.cluster_selection_method,
-        )
+        if _HDBSCAN_IMPL == "hdbscan":
+            self._clusterer = hdbscan.HDBSCAN(
+                min_cluster_size=self.min_cluster_size,
+                min_samples=self.min_samples,
+                metric="precomputed",
+                cluster_selection_epsilon=self.cluster_selection_epsilon,
+                cluster_selection_method=self.cluster_selection_method,
+            )
+        else:
+            self._clusterer = SklearnHDBSCAN(
+                min_cluster_size=self.min_cluster_size,
+                min_samples=self.min_samples,
+                metric="precomputed",
+                cluster_selection_epsilon=self.cluster_selection_epsilon,
+                cluster_selection_method=self.cluster_selection_method,
+            )
         self._clusterer.fit(distance_matrix)
 
         self.labels_ = self._clusterer.labels_.copy()

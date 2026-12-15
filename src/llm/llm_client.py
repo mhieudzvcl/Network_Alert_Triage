@@ -608,7 +608,7 @@ class LLMClient:
 
     # Default models per provider / Model mặc định theo provider
     _DEFAULT_MODELS: Dict[str, str] = {
-        "gemini": "gemini-2.0-flash",
+        "gemini": "gemini-3.8-flash",
         "openai": "gpt-4o-mini",
         "ollama": "llama3",
     }
@@ -628,6 +628,13 @@ class LLMClient:
         Args:
             config: Optional configuration dictionary. Falls back to env vars.
         """
+        try:
+            from dotenv import load_dotenv
+            load_dotenv("config/.env", override=False)
+            load_dotenv(".env", override=False)
+        except ImportError:
+            pass
+
         cfg = config or {}
 
         self._provider: str = cfg.get("LLM_PROVIDER", os.getenv("LLM_PROVIDER", "gemini")).lower()
@@ -637,7 +644,11 @@ class LLMClient:
                 f"Supported: gemini, openai, ollama"
             )
 
-        self._api_key: str = cfg.get("LLM_API_KEY", os.getenv("LLM_API_KEY", ""))
+        provider_key_env = "GEMINI_API_KEY" if self._provider == "gemini" else "OPENAI_API_KEY"
+        self._api_key: str = cfg.get(
+            "LLM_API_KEY",
+            os.getenv("LLM_API_KEY") or os.getenv(provider_key_env, ""),
+        )
         if self._provider in ("gemini", "openai") and not self._api_key:
             logger.warning(
                 "No API key configured for provider '%s'. "
@@ -647,7 +658,7 @@ class LLMClient:
 
         self._model: str = cfg.get(
             "LLM_MODEL",
-            os.getenv("LLM_MODEL", self._DEFAULT_MODELS.get(self._provider, "gemini-2.0-flash")),
+            os.getenv("LLM_MODEL", self._DEFAULT_MODELS.get(self._provider, "gemini-3.8-flash")),
         )
         self._base_url: str = cfg.get(
             "LLM_BASE_URL",
@@ -891,7 +902,8 @@ class LLMClient:
         import urllib.request
         import urllib.error
 
-        url = f"{self._base_url}/v1/chat/completions"
+        base = self._base_url.rstrip("/")
+        url = f"{base}/chat/completions" if base.endswith("/v1") else f"{base}/v1/chat/completions"
 
         payload: Dict[str, Any] = {
             "model": self._model,
@@ -910,6 +922,7 @@ class LLMClient:
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self._api_key}",
+                "User-Agent": "AIOps-Alert-Triage/1.0",
             },
             method="POST",
         )
