@@ -60,9 +60,16 @@ Project/
 │   │   ├── alert_rules.yml           # 14 luật cảnh báo mạng tiêu chuẩn
 │   │   └── prometheus.yml            # Cấu hình thu thập metric hệ thống
 │   └── .env.example                  # Mẫu biến môi trường
+├── notebooks/
+│   └── finetune_lora_colab.ipynb     # Notebook Colab QLoRA fine-tune Qwen2.5-3B
 ├── scripts/
+│   ├── evaluate_human_rubric.py      # Tính điểm trung bình & Cohen's Kappa (2 người chấm)
+│   ├── inject_fault.py               # Script gieo lỗi trong môi trường Lab
+│   ├── prepare_finetune_data.py      # Sinh tập dữ liệu instruction-tuning JSONL
 │   ├── run_experiment.py             # CLI chạy kiểm thử đối chứng 3 hệ thống
-│   └── inject_fault.py               # Script gieo lỗi trong môi trường Lab
+│   └── run_stability_experiment.py   # Chạy thực nghiệm lặp nhiều lần (Mean ± Std)
+├── tests/
+│   └── test_pipeline.py              # Kiểm thử tự động end-to-end cho pipeline
 ├── src/
 │   ├── clustering/
 │   │   ├── temporal_clustering.py    # Phân cụm HDBSCAN kết hợp thời gian
@@ -120,11 +127,24 @@ Kết quả sẽ được in dạng bảng ra màn hình, đồng thời lưu fi
 streamlit run src/dashboard/app.py
 ```
 Mở trình duyệt tại `http://localhost:8501` để xem giao diện Dashboard với 5 tab chức năng:
-- **Tab 1:** Timeline luồng cảnh báo theo thiết bị và mức độ nghiêm trọng.
+- **Tab 1:** Timeline luồng cảnh báo theo thiết bị, mức độ nghiêm trọng và **Sơ đồ Topology mạng 4 tầng (SVG)** trực quan điểm nóng sự cố.
 - **Tab 2:** Chiếu không gian phân cụm 2D (PCA) và kiểm tra thành viên từng cụm.
 - **Tab 3:** Thẻ sự cố LLM với nhãn P1-P4, Root Cause và các bước khắc phục.
 - **Tab 4:** Bảng số liệu đối chứng trực quan giữa Baseline và Hệ thống Đề xuất.
 - **Tab 5:** Bảng đối chiếu tiêu chí Rubric.
+
+#### Bước 4: Chạy kiểm thử độ ổn định & Chuẩn bị Fine-tune LLM
+```bash
+# Chạy kiểm thử tự động
+python tests/test_pipeline.py
+
+# Chạy lặp 5 lần độc lập để tính Mean ± Std và Ablation Study
+python scripts/run_stability_experiment.py --runs 5 --llm-provider mock
+
+# Sinh tập dữ liệu huấn luyện QLoRA (JSONL) và khởi tạo bảng chấm điểm 2 người
+python scripts/prepare_finetune_data.py
+python scripts/evaluate_human_rubric.py --init
+```
 
 ---
 
