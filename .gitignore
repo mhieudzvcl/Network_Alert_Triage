@@ -33,11 +33,12 @@ config/.env
 config/.env.*
 !config/.env.example
 
-# IDE
+# IDE & Office lock files
 .vscode/
 .idea/
 *.swp
 *.swo
+~$*
 
 # Project Results & Data
 results/*.json
