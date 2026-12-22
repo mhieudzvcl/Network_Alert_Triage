@@ -610,6 +610,7 @@ class LLMClient:
     _DEFAULT_MODELS: Dict[str, str] = {
         "gemini": "gemini-3.8-flash",
         "openai": "gpt-4o-mini",
+        "groq": "openai/gpt-oss-120b",
         "ollama": "llama3",
     }
 
@@ -617,6 +618,7 @@ class LLMClient:
     _DEFAULT_URLS: Dict[str, str] = {
         "gemini": "https://generativelanguage.googleapis.com",
         "openai": "https://api.openai.com",
+        "groq": "https://api.groq.com/openai/v1",
         "ollama": "http://localhost:11434",
     }
 
@@ -638,32 +640,54 @@ class LLMClient:
         cfg = config or {}
 
         self._provider: str = cfg.get("LLM_PROVIDER", os.getenv("LLM_PROVIDER", "gemini")).lower()
-        if self._provider not in ("gemini", "openai", "ollama"):
+        if self._provider not in ("gemini", "openai", "groq", "ollama"):
             raise ValueError(
                 f"Unsupported LLM provider '{self._provider}'. "
-                f"Supported: gemini, openai, ollama"
-            )
-
-        provider_key_env = "GEMINI_API_KEY" if self._provider == "gemini" else "OPENAI_API_KEY"
-        self._api_key: str = cfg.get(
-            "LLM_API_KEY",
-            os.getenv("LLM_API_KEY") or os.getenv(provider_key_env, ""),
-        )
-        if self._provider in ("gemini", "openai") and not self._api_key:
-            logger.warning(
-                "No API key configured for provider '%s'. "
-                "Set LLM_API_KEY environment variable or pass in config.",
-                self._provider,
+                f"Supported: gemini, openai, groq, ollama"
             )
 
         self._model: str = cfg.get(
             "LLM_MODEL",
             os.getenv("LLM_MODEL", self._DEFAULT_MODELS.get(self._provider, "gemini-3.8-flash")),
         )
-        self._base_url: str = cfg.get(
-            "LLM_BASE_URL",
-            os.getenv("LLM_BASE_URL", self._DEFAULT_URLS.get(self._provider, "")),
-        )
+
+        # Tự động nạp đúng API key & Base URL cho Gemini / OpenAI / Groq / OpenRouter
+        explicit_key = cfg.get("LLM_API_KEY") or os.getenv("LLM_API_KEY") or ""
+        explicit_url = cfg.get("LLM_BASE_URL") or os.getenv("LLM_BASE_URL") or ""
+
+        if self._provider == "gemini":
+            self._api_key = explicit_key or os.getenv("GEMINI_API_KEY", "")
+            self._base_url = explicit_url or self._DEFAULT_URLS["gemini"]
+        elif self._provider == "groq":
+            self._api_key = explicit_key or os.getenv("GROQ_API_KEY", "")
+            self._base_url = explicit_url or self._DEFAULT_URLS["groq"]
+        elif self._provider == "openai":
+            openai_key = explicit_key or os.getenv("OPENAI_API_KEY", "")
+            if openai_key:
+                self._api_key = openai_key
+                self._base_url = explicit_url or self._DEFAULT_URLS["openai"]
+            elif os.getenv("GROQ_API_KEY"):
+                # Tự động chuyển sang Groq nếu người dùng dùng provider=openai nhưng chỉ đặt GROQ_API_KEY trong config/.env
+                self._api_key = os.getenv("GROQ_API_KEY", "")
+                self._base_url = explicit_url or self._DEFAULT_URLS["groq"]
+                logger.info("Detected GROQ_API_KEY in environment; routing OpenAI-compatible requests to Groq.")
+            elif os.getenv("OPENROUTER_API_KEY"):
+                self._api_key = os.getenv("OPENROUTER_API_KEY", "")
+                self._base_url = explicit_url or "https://openrouter.ai/api/v1"
+                logger.info("Detected OPENROUTER_API_KEY in environment; routing OpenAI-compatible requests to OpenRouter.")
+            else:
+                self._api_key = ""
+                self._base_url = explicit_url or self._DEFAULT_URLS["openai"]
+        else:
+            self._api_key = ""
+            self._base_url = explicit_url or os.getenv("OLLAMA_BASE_URL", self._DEFAULT_URLS["ollama"])
+
+        if self._provider in ("gemini", "openai", "groq") and not self._api_key:
+            logger.warning(
+                "No API key configured for provider '%s'. "
+                "Set LLM_API_KEY / GEMINI_API_KEY / GROQ_API_KEY / OPENAI_API_KEY in config/.env.",
+                self._provider,
+            )
         self._temperature: float = float(
             cfg.get("LLM_TEMPERATURE", os.getenv("LLM_TEMPERATURE", "0.2"))
         )
@@ -780,13 +804,19 @@ class LLMClient:
 
             except Exception as exc:
                 last_exception = exc
+                err_msg = str(exc)
                 if attempt < self._max_retries:
-                    # Exponential backoff: 2^attempt seconds (2, 4, 8, ...)
-                    backoff = 2 ** attempt
+                    # Nếu dính HTTP 429 rate-limit có gợi ý thời gian chờ ("try again in Xs"), chờ đúng mốc đó
+                    retry_match = re.search(r"try again in\s+([0-9]+(?:\.[0-9]+)?)s", err_msg, re.IGNORECASE)
+                    if retry_match and "429" in err_msg:
+                        backoff = min(65.0, float(retry_match.group(1)) + 1.5)
+                    else:
+                        # Exponential backoff: 2^attempt seconds (2, 4, 8, ...)
+                        backoff = float(2 ** attempt)
                     logger.warning(
-                        "LLM call attempt %d failed: %s. Retrying in %ds...",
+                        "LLM call attempt %d failed: %s. Retrying in %.1fs...",
                         attempt,
-                        str(exc),
+                        err_msg,
                         backoff,
                     )
                     time.sleep(backoff)
@@ -794,7 +824,7 @@ class LLMClient:
                     logger.error(
                         "LLM call failed after %d attempts: %s",
                         self._max_retries,
-                        str(exc),
+                        err_msg,
                     )
 
         raise RuntimeError(
@@ -808,7 +838,7 @@ class LLMClient:
         """
         if self._provider == "gemini":
             return self._call_gemini(system_prompt, user_prompt)
-        elif self._provider == "openai":
+        elif self._provider in ("openai", "groq"):
             return self._call_openai(system_prompt, user_prompt)
         elif self._provider == "ollama":
             return self._call_ollama(system_prompt, user_prompt)
@@ -1068,13 +1098,25 @@ class LLMClient:
             )
 
         # Build metadata / Xây dựng metadata
-        alerts_json = json.dumps(alerts_in_cluster, indent=2, ensure_ascii=False)
-        sources: set[str] = {str(a.get("source", "unknown")) for a in alerts_in_cluster}
+        is_groq = "groq.com" in self._base_url.lower()
+        # Nén JSON gọn trên Groq để tiết kiệm token TPM (giảm ~40% số token khoảng trắng)
+        alerts_json = (
+            json.dumps(alerts_in_cluster, separators=(",", ":"), ensure_ascii=False)
+            if is_groq
+            else json.dumps(alerts_in_cluster, indent=2, ensure_ascii=False)
+        )
+        sources: set[str] = {
+            str(a.get("instance") or a.get("source", "unknown"))
+            for a in alerts_in_cluster
+        }
         timestamps = [str(a.get("timestamp", "")) for a in alerts_in_cluster if a.get("timestamp")]
         if timestamps:
             time_span = f"{min(timestamps)} → {max(timestamps)}"
         else:
             time_span = "unknown"
+
+        # Trên Groq free tier, dùng zero-shot CoT gọn hơn để tránh chạm ngưỡng TPM
+        use_few_shot = include_few_shot and (not is_groq)
 
         user_prompt = build_analysis_prompt(
             alerts_json=alerts_json,
@@ -1082,7 +1124,7 @@ class LLMClient:
             alert_count=len(alerts_in_cluster),
             time_span=time_span,
             unique_sources=", ".join(sorted(sources)),
-            include_few_shot=include_few_shot,
+            include_few_shot=use_few_shot,
         )
 
         try:

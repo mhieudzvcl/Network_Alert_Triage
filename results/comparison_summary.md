@@ -1,14 +1,14 @@
 # BẢNG ĐỐI CHỨNG HIỆU NĂNG HỆ THỐNG AIOPS (ĐỀ TÀI B3)
 
-**Thời gian chạy:** 2026-12-15T19:43:03.630086+00:00  
-**Tổng số cảnh báo thử nghiệm:** 216  
+**Thời gian chạy:** 2026-12-22T02:44:00.091167+00:00  
+**Tổng số cảnh báo thử nghiệm:** 56  
 
 | Chỉ số đánh giá | Baseline 1 (Rule-Based) | Baseline 2 (TF-IDF + ML) | Proposed (Embedding + LLM) |
 | :--- | :---: | :---: | :---: |
-| **Alert Reduction Rate (%)** | 50.93% | 75.93% | **94.44%** |
-| **Incident Recall** | 1.0000 | 1.0000 | **0.9091** |
-| **Incident Precision** | 0.9528 | 0.8654 | **1.0000** |
-| **Clustering Purity** | 0.9259 | 0.8497 | **0.8491** |
-| **Adjusted Rand Index (ARI)** | 0.2070 | 0.2175 | **0.7354** |
-| **Normalized Mutual Info (NMI)** | 0.6734 | 0.6783 | **0.8266** |
-| **Execution Time (s)** | 0.250s | 0.156s | **692.843s** |
+| **Alert Reduction Rate (%)** | 89.29% | 89.29% | **87.50%** |
+| **Incident Recall** | 1.0000 | 0.6000 | **0.8000** |
+| **Incident Precision** | 0.6667 | 0.0000 | **1.0000** |
+| **Clustering Purity** | 0.5179 | 0.3519 | **0.9821** |
+| **Adjusted Rand Index (ARI)** | 0.0520 | -0.0331 | **0.7344** |
+| **Normalized Mutual Info (NMI)** | 0.2744 | 0.0551 | **0.8372** |
+| **Execution Time (s)** | 0.015s | 0.016s | **147.375s** |

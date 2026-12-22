@@ -53,7 +53,7 @@ def parse_arguments() -> argparse.Namespace:
         "--llm-provider",
         type=str,
         default="mock",
-        choices=["mock", "gemini", "openai", "ollama"],
+        choices=["mock", "gemini", "groq", "openai", "ollama"],
         help="Backend LLM sử dụng (mặc định: mock)",
     )
     parser.add_argument(
@@ -67,6 +67,12 @@ def parse_arguments() -> argparse.Namespace:
         type=float,
         default=0.40,
         help="Trọng số khoảng cách ngữ nghĩa (mặc định: 0.40)",
+    )
+    parser.add_argument(
+        "--tau",
+        type=float,
+        default=None,
+        help="Hằng số suy giảm thời gian tau (giây); bỏ trống để tự thích nghi theo dải thời gian dữ liệu",
     )
     parser.add_argument(
         "--noise-ratio",
@@ -202,6 +208,7 @@ def main() -> None:
     print(f"• Kịch bản kiểm thử: {args.scenario}")
     print(f"• LLM Provider:      {args.llm_provider} ({args.llm_model})")
     print(f"• Trọng số Alpha:    {args.alpha}")
+    print(f"• Thời gian Tau (s): {args.tau if args.tau is not None else 'Auto-Adaptive [30s..300s]'}")
     print(f"• Tỷ lệ Nhiễu:       {args.noise_ratio}")
     print(f"• Thư mục kết quả:   {output_dir}")
     print("-" * 70)
@@ -225,6 +232,7 @@ def main() -> None:
     print("[2/3] Khởi chạy Pipeline AIOps và đánh giá đối chứng 3 hệ thống...")
     config = PipelineConfig(
         alpha=args.alpha,
+        tau_seconds=args.tau,
         llm_provider=args.llm_provider,
         llm_model=args.llm_model,
         output_dir=str(output_dir),

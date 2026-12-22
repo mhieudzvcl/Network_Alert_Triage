@@ -49,6 +49,7 @@ class PipelineConfig:
 
     # Hybrid distance weights / Trọng số khoảng cách kết hợp
     alpha: float = 0.40  # Trọng số ngữ nghĩa (0.0 đến 1.0), 1-alpha là thời gian
+    tau_seconds: Optional[float] = None  # None = tự thích nghi theo dải thời gian [30s, 300s]
 
     # HDBSCAN clustering parameters / Tham số phân cụm HDBSCAN
     min_cluster_size: int = 4
@@ -96,10 +97,15 @@ class AlertPipeline:
                 model=self.config.llm_model,
             )
         else:
+            provider_l = self.config.llm_provider.lower()
             llm_cfg: Dict[str, str] = {
-                "LLM_PROVIDER": self.config.llm_provider,
-                "LLM_MODEL": self.config.llm_model,
+                "LLM_PROVIDER": provider_l,
             }
+            # Chỉ ghi đè LLM_MODEL nếu hợp lệ với provider (tránh truyền nhầm gemini-* sang groq/openai/ollama)
+            if self.config.llm_model and not (
+                provider_l != "gemini" and self.config.llm_model.startswith("gemini-")
+            ):
+                llm_cfg["LLM_MODEL"] = self.config.llm_model
             if self.config.llm_api_key:
                 llm_cfg["LLM_API_KEY"] = self.config.llm_api_key
             if self.config.llm_base_url:
@@ -139,6 +145,7 @@ class AlertPipeline:
             embeddings=embeddings,
             timestamps=timestamps,
             alpha=self.config.alpha,
+            tau_seconds=self.config.tau_seconds,
         )
 
         # 3. Phân cụm với Temporal HDBSCAN
@@ -200,6 +207,7 @@ class AlertPipeline:
             "system_name": "Proposed System (Embedding + HDBSCAN + LLM)",
             "n_alerts": n_alerts,
             "n_clusters": clusterer.n_clusters_,
+            "tau_seconds_used": round(float(self.preprocessor.last_tau_seconds), 2),
             "predicted_labels": predicted_labels.tolist(),
             "clusters_map": {str(k): v for k, v in clusters_map.items()},
             "incidents": [inc.to_dict() for inc in incidents],

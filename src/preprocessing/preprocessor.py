@@ -111,6 +111,7 @@ class AlertPreprocessor:
         self._texts: Optional[List[str]] = None
         self._embeddings: Optional[np.ndarray] = None
         self._timestamps: Optional[np.ndarray] = None
+        self.last_tau_seconds: float = 300.0
 
         if self.use_sentence_transformer:
             logger.info(
@@ -513,6 +514,7 @@ class AlertPreprocessor:
         embeddings: np.ndarray,
         timestamps: Optional[np.ndarray] = None,
         alpha: float = 0.6,
+        tau_seconds: Optional[float] = None,
     ) -> np.ndarray:
         """Compute a combined distance matrix blending semantic and temporal proximity.
 
@@ -520,7 +522,10 @@ class AlertPreprocessor:
             combined_distance = alpha * semantic_distance + (1 - alpha) * temporal_distance
 
         If timestamps are not available, returns pure semantic distance.
-        Nếu không có timestamp, trả về khoảng cách ngữ nghĩa thuần túy.
+        When tau_seconds is None, uses an adaptive decay constant:
+            tau = min(300.0, max(30.0, total_span_seconds / 6.0))
+        so multi-hour logs retain tau=300s (5 minutes), while short real-time
+        lab captures scale proportionally instead of collapsing into one window.
 
         Args:
             embeddings: 2D numpy array of shape (n, d) - alert embeddings.
@@ -529,6 +534,8 @@ class AlertPreprocessor:
             alpha: Weight for semantic distance in [0, 1].
                 alpha=1.0 means purely semantic, alpha=0.0 means purely temporal.
                 Default is 0.6 (60% semantic, 40% temporal).
+            tau_seconds: Optional exponential decay constant in seconds.
+                If None, computed adaptively from the observation time span.
 
         Returns:
             2D numpy array of shape (n, n) with combined distances in [0, 1].
@@ -565,8 +572,17 @@ class AlertPreprocessor:
             )
             return semantic_distances
 
+        # Determine effective temporal decay tau / Xác định hằng số suy giảm thời gian tau
+        if tau_seconds is None:
+            ts_arr = np.asarray(timestamps, dtype=np.float64).ravel()
+            span_sec = float((ts_arr.max() - ts_arr.min()) / 1e9) if len(ts_arr) > 1 else 0.0
+            effective_tau = min(300.0, max(30.0, span_sec / 6.0)) if span_sec > 0 else 300.0
+        else:
+            effective_tau = max(1.0, float(tau_seconds))
+        self.last_tau_seconds = effective_tau
+
         # Compute temporal distance matrix / Tính ma trận khoảng cách thời gian
-        temporal_distances = self.compute_temporal_matrix(timestamps)
+        temporal_distances = self.compute_temporal_matrix(timestamps, tau_seconds=effective_tau)
 
         # Combine / Kết hợp
         combined = alpha * semantic_distances + (1.0 - alpha) * temporal_distances
@@ -577,8 +593,9 @@ class AlertPreprocessor:
         np.fill_diagonal(combined, 0.0)
 
         logger.info(
-            "Combined distance matrix computed: alpha=%.2f, shape=%s",
+            "Combined distance matrix computed: alpha=%.2f, tau=%.1fs, shape=%s",
             alpha,
+            effective_tau,
             combined.shape,
         )
         return combined

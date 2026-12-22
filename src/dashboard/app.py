@@ -419,7 +419,7 @@ def render_topology_html(alerts_df: pd.DataFrame) -> str:
     )
 
     width = 1140
-    height = 472
+    height = 482
     positions: Dict[str, tuple] = {}
     node_meta: Dict[str, Dict[str, Any]] = {}
 
@@ -529,31 +529,52 @@ def render_topology_html(alerts_df: pd.DataFrame) -> str:
         for _, label, y in tiers
     )
 
+    topo_title = (
+        "🌐 Sơ đồ Topology Hạ Tầng Docker Lab Thật (4 Tầng · Prometheus & Alertmanager)"
+        if is_real_lab
+        else "🌐 Sơ đồ Topology Mạng Doanh Nghiệp (4 Tầng · Trạng Thái Thời Gian Thực)"
+    )
+
     return f"""
-    <div style="background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.18);border-radius:14px;padding:14px;font-family:Inter,system-ui,sans-serif;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding:0 6px;">
-        <span style="color:#F8FAFC;font-weight:700;font-size:14.5px;">🌐 Sơ đồ Topology Mạng Doanh Nghiệp (4 Tầng · Trạng Thái Thời Gian Thực)</span>
-        <span style="font-size:12px;color:#CBD5E1;">
-          <span style="color:#EF4444;">●</span> Critical &nbsp;&nbsp;
-          <span style="color:#F59E0B;">●</span> Warning &nbsp;&nbsp;
-          <span style="color:#38BDF8;">●</span> Info &nbsp;&nbsp;
-          <span style="color:#10B981;">●</span> Bình thường
-        </span>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8"/>
+      <style>
+        html, body {{
+          margin: 0;
+          padding: 0;
+          overflow: hidden;
+          background: transparent;
+          font-family: Inter, system-ui, -apple-system, sans-serif;
+        }}
+        .device-node {{ cursor: pointer; }}
+        @keyframes pulseGlow {{
+          0%, 100% {{ filter: drop-shadow(0 0 3px rgba(239,68,68,0.65)); }}
+          50% {{ filter: drop-shadow(0 0 11px rgba(239,68,68,1)); }}
+        }}
+        .pulse-node {{ animation: pulseGlow 1.9s infinite; }}
+      </style>
+    </head>
+    <body>
+      <div style="background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.18);border-radius:14px;padding:14px 16px;box-sizing:border-box;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;padding:0 4px;">
+          <span style="color:#F8FAFC;font-weight:700;font-size:14.5px;">{topo_title}</span>
+          <span style="font-size:12px;color:#CBD5E1;">
+            <span style="color:#EF4444;">●</span> Critical &nbsp;&nbsp;
+            <span style="color:#F59E0B;">●</span> Warning &nbsp;&nbsp;
+            <span style="color:#38BDF8;">●</span> Info &nbsp;&nbsp;
+            <span style="color:#10B981;">●</span> Bình thường
+          </span>
+        </div>
+        <svg viewBox="0 0 {width} {height}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:472px;display:block;margin:0 auto;">
+          {tier_labels}
+          {''.join(edge_svg)}
+          {''.join(node_svg)}
+        </svg>
       </div>
-      <svg viewBox="0 0 {width} {height}" style="width:100%;height:auto;display:block;">
-        <style>
-          .device-node {{ cursor: pointer; }}
-          @keyframes pulseGlow {{
-            0%, 100% {{ filter: drop-shadow(0 0 3px rgba(239,68,68,0.65)); }}
-            50% {{ filter: drop-shadow(0 0 11px rgba(239,68,68,1)); }}
-          }}
-          .pulse-node {{ animation: pulseGlow 1.9s infinite; }}
-        </style>
-        {tier_labels}
-        {''.join(edge_svg)}
-        {''.join(node_svg)}
-      </svg>
-    </div>
+    </body>
+    </html>
     """
 
 
@@ -615,13 +636,13 @@ min_cluster_size = st.sidebar.number_input(
 st.sidebar.markdown("##### 🤖 Backend LLM")
 llm_choice = st.sidebar.selectbox(
     "LLM Provider:",
-    options=["mock", "gemini", "openai", "ollama"],
+    options=["mock", "groq", "gemini", "openai", "ollama"],
     index=0,
     disabled=(run_mode.startswith("📂")),
 )
 
 api_key = ""
-if llm_choice in ["gemini", "openai"] and not run_mode.startswith("📂"):
+if llm_choice in ["gemini", "groq", "openai"] and not run_mode.startswith("📂"):
     api_key = st.sidebar.text_input(
         f"API Key ({llm_choice.upper()} — để trống nếu đã có trong config/.env):",
         type="password",
@@ -630,7 +651,7 @@ if llm_choice in ["gemini", "openai"] and not run_mode.startswith("📂"):
 run_button = st.sidebar.button(
     "🚀 Chạy / Làm mới Phân Tích",
     type="primary",
-    use_container_width=True,
+    width="stretch",
 )
 
 st.sidebar.divider()
@@ -642,20 +663,20 @@ st.sidebar.caption("Nhóm thực hiện: Huỳnh Minh Hiếu (23520477) · Đỗ
 # -----------------------------------------------------------------------------
 state_key = f"{run_mode}|{selected_scenario}|{alpha:.2f}|{min_cluster_size}|{llm_choice}"
 
-if run_mode.startswith("🔴"):
+def _load_live_alerts_df() -> pd.DataFrame:
+    """Nạp cảnh báo thật từ results/live_alerts.json kèm gán Ground Truth theo mốc gieo lỗi thật."""
     raw_live = load_json_if_exists(str(live_alerts_path)) or []
-    alerts_df = pd.DataFrame(raw_live)
-    if alerts_df.empty:
-        st.error("Chưa có cảnh báo thật trong results/live_alerts.json! Hãy chạy docker compose up -d và scripts/inject_real_fault.py.")
-        st.stop()
+    df_live = pd.DataFrame(raw_live)
+    if df_live.empty:
+        return df_live
     gt_path = RESULTS_DIR / "live_ground_truth.json"
-    if "ground_truth_incident_id" not in alerts_df.columns and gt_path.exists():
+    if "ground_truth_incident_id" not in df_live.columns and gt_path.exists():
         gt_events = load_json_if_exists(str(gt_path)) or []
-        ts_s = pd.to_datetime(alerts_df["timestamp"], utc=True, errors="coerce")
+        ts_s = pd.to_datetime(df_live["timestamp"], utc=True, errors="coerce")
         gt_ids, is_roots = [], []
         for idx, ts in enumerate(ts_s):
             mid, mroot = "noise", False
-            inst = str(alerts_df.iloc[idx].get("instance", ""))
+            inst = str(df_live.iloc[idx].get("instance", ""))
             for ev in gt_events:
                 t0 = pd.to_datetime(ev["started_at"], utc=True) - pd.Timedelta(seconds=10)
                 t1 = pd.to_datetime(ev["ended_at"], utc=True) + pd.Timedelta(seconds=25)
@@ -666,8 +687,16 @@ if run_mode.startswith("🔴"):
                     break
             gt_ids.append(mid)
             is_roots.append(mroot)
-        alerts_df["ground_truth_incident_id"] = gt_ids
-        alerts_df["is_root_cause"] = is_roots
+        df_live["ground_truth_incident_id"] = gt_ids
+        df_live["is_root_cause"] = is_roots
+    return df_live
+
+
+if run_mode.startswith("🔴"):
+    alerts_df = _load_live_alerts_df()
+    if alerts_df.empty:
+        st.error("Chưa có cảnh báo thật trong results/live_alerts.json! Hãy chạy docker compose up -d và scripts/inject_real_fault.py.")
+        st.stop()
     if st.session_state.get("state_key") != state_key or run_button:
         config = PipelineConfig(
             alpha=alpha,
@@ -688,9 +717,13 @@ if run_mode.startswith("🔴"):
             )
             st.session_state["state_key"] = state_key
 elif run_mode.startswith("📂"):
-    alerts_df = get_sample_benchmark_data("ALL_BENCHMARK")
+    saved = load_json_if_exists(str(saved_report_path))
+    live_df_candidate = _load_live_alerts_df() if live_alerts_path.exists() else pd.DataFrame()
+    if saved is not None and not live_df_candidate.empty and saved.get("total_alerts") == len(live_df_candidate):
+        alerts_df = live_df_candidate
+    else:
+        alerts_df = get_sample_benchmark_data("ALL_BENCHMARK")
     if st.session_state.get("state_key") != state_key or run_button:
-        saved = load_json_if_exists(str(saved_report_path))
         if saved is not None:
             st.session_state["experiment_results"] = saved
             st.session_state["alerts_df"] = alerts_df
@@ -731,12 +764,17 @@ m_prop = proposed_res.get("clustering_metrics") or {}
 # -----------------------------------------------------------------------------
 # Hero Header + Executive KPI Strip
 # -----------------------------------------------------------------------------
+tau_used = proposed_res.get("tau_seconds_used")
+tau_suffix = f" · τ={tau_used:.0f}s" if isinstance(tau_used, (int, float)) else ""
 if run_mode.startswith("🔴"):
-    mode_tag = f"REAL DOCKER LAB · Prometheus & Alertmanager · {llm_choice.upper()}"
+    mode_tag = f"REAL DOCKER LAB · Prometheus & Alertmanager · {llm_choice.upper()}{tau_suffix}"
+    input_foot = "Cảnh báo THẬT từ Prometheus/Alertmanager"
 elif run_mode.startswith("📂"):
-    mode_tag = "Gemini 3.8 Flash (Saved Real Run)"
+    mode_tag = f"Saved Real Experiment Report{tau_suffix}"
+    input_foot = "Dữ liệu từ báo cáo thực nghiệm đã lưu"
 else:
-    mode_tag = f"Live · {llm_choice.upper()} · α={alpha:.2f}"
+    mode_tag = f"Live · {llm_choice.upper()} · α={alpha:.2f}{tau_suffix}"
+    input_foot = "Luồng sự cố + 15% nhiễu nền"
 
 st.markdown(
     f"""
@@ -768,7 +806,7 @@ st.markdown(
       <div class="kpi-card" style="--accent:#38BDF8;">
         <div class="kpi-label">Tổng Cảnh Báo Đầu Vào</div>
         <div class="kpi-value">{n_alerts}</div>
-        <div class="kpi-foot">Luồng sự cố + 15% nhiễu nền</div>
+        <div class="kpi-foot">{html.escape(input_foot)}</div>
       </div>
       <div class="kpi-card" style="--accent:#A78BFA;">
         <div class="kpi-label">Sự Cố Sau Gom Cụm</div>
@@ -812,7 +850,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 # TAB 1: Giám Sát & Topology
 # =============================================================================
 with tab1:
-    components.html(render_topology_html(df), height=520, scrolling=False)
+    components.html(render_topology_html(df), height=555, scrolling=False)
 
     col_t1, col_t2 = st.columns([3, 1.35])
     with col_t1:
@@ -833,7 +871,7 @@ with tab1:
         )
         fig_timeline.update_traces(marker=dict(size=9, line=dict(width=1, color="#0F172A")))
         fig_timeline.update_layout(xaxis_title="Thời gian (UTC)", yaxis_title="Thiết bị")
-        st.plotly_chart(style_plotly(fig_timeline, height=400), use_container_width=True)
+        st.plotly_chart(style_plotly(fig_timeline, height=400), width="stretch")
 
     with col_t2:
         sev_counts = df["severity"].str.lower().value_counts().reset_index()
@@ -848,7 +886,7 @@ with tab1:
             title="Phân Bố Mức Độ Cảnh Báo",
         )
         fig_donut.update_traces(textposition="inside", textinfo="percent+label")
-        st.plotly_chart(style_plotly(fig_donut, height=400), use_container_width=True)
+        st.plotly_chart(style_plotly(fig_donut, height=400), width="stretch")
 
     with st.expander("📄 Tra cứu bảng dữ liệu cảnh báo chi tiết", expanded=False):
         q = st.text_input("🔎 Lọc nhanh theo tên thiết bị hoặc tên cảnh báo:", "")
@@ -860,7 +898,7 @@ with tab1:
                 | view_df["description"].astype(str).str.contains(q, case=False, na=False)
             )
             view_df = view_df[mask]
-        st.dataframe(view_df, use_container_width=True, height=300)
+        st.dataframe(view_df, width="stretch", height=300)
 
 
 # =============================================================================
@@ -887,7 +925,7 @@ with tab2:
                 title="Biểu Đồ Chiếu Không Gian Ngữ Nghĩa 2D (PCA Projection)",
             )
             fig_pca.update_traces(marker=dict(size=10, opacity=0.88))
-            st.plotly_chart(style_plotly(fig_pca, height=450), use_container_width=True)
+            st.plotly_chart(style_plotly(fig_pca, height=450), width="stretch")
         else:
             st.info("Chạy Live Pipeline để hiển thị biểu đồ chiếu không gian vector 2D.")
 
@@ -910,7 +948,7 @@ with tab2:
                 title="Quy Mô Từng Cụm Sự Cố (Số Alert Gộp)",
             )
             fig_sz.update_layout(yaxis=dict(autorange="reversed"), coloraxis_showscale=False)
-            st.plotly_chart(style_plotly(fig_sz, height=450), use_container_width=True)
+            st.plotly_chart(style_plotly(fig_sz, height=450), width="stretch")
 
     st.markdown('<div class="sec-title">📁 Chi Tiết Cảnh Báo Thành Viên Trong Từng Cụm</div>', unsafe_allow_html=True)
     cols_exp = st.columns(2)
@@ -920,7 +958,7 @@ with tab2:
             sub_df = df.iloc[indices]
             crit_n = int((sub_df["severity"].str.lower() == "critical").sum())
             with st.expander(f"Cụm {cid} · {len(indices)} alerts ({crit_n} critical) · {sub_df['instance'].nunique()} thiết bị"):
-                st.dataframe(sub_df[["timestamp", "alert_name", "instance", "severity"]], use_container_width=True)
+                st.dataframe(sub_df[["timestamp", "alert_name", "instance", "severity"]], width="stretch")
 
 
 # =============================================================================
@@ -1045,7 +1083,7 @@ with tab4:
             go.Bar(name="Proposed (Hybrid + LLM)", x=metrics_names, y=v_prop, marker_color="#10B981"),
         ])
         fig_bar.update_layout(barmode="group", title="So Sánh Hiệu Năng (Thang 100%)", yaxis_title="Điểm số (%)")
-        st.plotly_chart(style_plotly(fig_bar, height=390), use_container_width=True)
+        st.plotly_chart(style_plotly(fig_bar, height=390), width="stretch")
 
     with col_e2:
         fig_radar = go.Figure()
@@ -1056,13 +1094,13 @@ with tab4:
             polar=dict(bgcolor="rgba(9,14,26,0.65)", radialaxis=dict(visible=True, range=[0, 100], gridcolor="rgba(148,163,184,0.2)")),
             title="Biểu Đồ Radar Đa Tiêu Chí",
         )
-        st.plotly_chart(style_plotly(fig_radar, height=390), use_container_width=True)
+        st.plotly_chart(style_plotly(fig_radar, height=390), width="stretch")
 
     comp_rows = report.get("comparison_summary", {}).get("metrics_table", [])
     if comp_rows:
         comp_df = pd.DataFrame(comp_rows)
         comp_df.columns = ["Chỉ số Đánh giá", "Baseline 1 (Rule-Based)", "Baseline 2 (TF-IDF + ML)", "Proposed (Hybrid + LLM)"]
-        st.dataframe(comp_df, use_container_width=True, hide_index=True)
+        st.dataframe(comp_df, width="stretch", hide_index=True)
 
     # --- Section 2: Stability 5 Runs & Ablation Study ---
     stability_data = load_json_if_exists(str(RESULTS_DIR / "stability_report.json"))
@@ -1081,7 +1119,7 @@ with tab4:
                 "ARI": f"{st_dict['adjusted_rand_index']['mean']:.3f} ± {st_dict['adjusted_rand_index']['std']:.3f}",
                 "NMI": f"{st_dict['normalized_mutual_info']['mean']:.3f} ± {st_dict['normalized_mutual_info']['std']:.3f}",
             })
-        st.dataframe(pd.DataFrame(s_rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(s_rows), width="stretch", hide_index=True)
 
     # --- Section 3: Fine-Tuning QLoRA Real Results ---
     ft_data = load_json_if_exists(str(RESULTS_DIR / "finetune_comparison.json"))
@@ -1098,7 +1136,7 @@ with tab4:
                 go.Bar(name="Fine-Tuned QLoRA (3 Epochs)", x=ft_labels, y=[f_m["valid_json_rate"], f_m["priority_accuracy"], f_m["root_cause_host_accuracy"]], marker_color="#10B981", text=[f"{f_m['valid_json_rate']:.1f}%", f"{f_m['priority_accuracy']:.1f}%", f"{f_m['root_cause_host_accuracy']:.1f}%"], textposition="auto"),
             ])
             fig_ft.update_layout(barmode="group", title="Base Model vs Fine-Tuned QLoRA (40 mẫu Validation)", yaxis_range=[0, 112])
-            st.plotly_chart(style_plotly(fig_ft, height=360), use_container_width=True)
+            st.plotly_chart(style_plotly(fig_ft, height=360), width="stretch")
 
         with col_ft2:
             epochs = ft_data.get("epochs", [])
@@ -1108,7 +1146,7 @@ with tab4:
                 fig_loss.add_trace(go.Scatter(x=ep_df["epoch"], y=ep_df["training_loss"], mode="lines+markers", name="Training Loss", line=dict(color="#38BDF8", width=3)))
                 fig_loss.add_trace(go.Scatter(x=ep_df["epoch"], y=ep_df["validation_loss"], mode="lines+markers", name="Validation Loss", line=dict(color="#10B981", width=3)))
                 fig_loss.update_layout(title="Đường Cong Hội Tụ Loss Qua 3 Epochs (0.96% Tham Số LoRA)", xaxis_title="Epoch", yaxis_title="Loss", xaxis=dict(dtick=1))
-                st.plotly_chart(style_plotly(fig_loss, height=360), use_container_width=True)
+                st.plotly_chart(style_plotly(fig_loss, height=360), width="stretch")
 
 
 # =============================================================================
@@ -1142,7 +1180,7 @@ with tab5:
             "Điểm vượt trội của B3": "Triage luồng cảnh báo thời gian thực + Guardrails chống ảo giác",
         },
     ])
-    st.dataframe(sota_df, use_container_width=True, hide_index=True)
+    st.dataframe(sota_df, width="stretch", hide_index=True)
 
     st.markdown('<div class="sec-title">✅ Khung Đánh Giá Rubric Môn Học (NT539.R11 · 30% Tổng Điểm)</div>', unsafe_allow_html=True)
     rubric_df = pd.DataFrame([
@@ -1152,4 +1190,4 @@ with tab5:
         {"Tiêu chí": "4. Thảo luận giới hạn & rủi ro", "Tỷ trọng": "15%", "Đáp ứng của nhóm": "Phân tích trade-off tách 2 sự cố đồng thời, độ trễ/rate-limit Cloud API (fallback rule-based), giới hạn Priority trên model 3B."},
         {"Tiêu chí": "5. Trình bày & phản biện", "Tỷ trọng": "15%", "Đáp ứng của nhóm": "Dashboard NOC trực quan với Topology 4 tầng, test tự động 3/3 OK, mã nguồn tái lập 100%."},
     ])
-    st.dataframe(rubric_df, use_container_width=True, hide_index=True)
+    st.dataframe(rubric_df, width="stretch", hide_index=True)
