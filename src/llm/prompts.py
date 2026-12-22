@@ -49,6 +49,7 @@ state what additional data would be needed.
 - When uncertain, express your confidence level and explain what would increase certainty.
 - Use standard ITIL priority definitions for classification.
 - Format all responses as valid JSON unless explicitly told otherwise.
+- **LANGUAGE REQUIREMENT:** Write all human-readable narrative values (`root_cause`, `priority_justification`, `impact_summary`, `incident_summary`, `remediation_steps`, `overall_situation_summary`, `escalation_reason`, `reasoning`, `cross_incident_observations`) in clear, concise, professional **Vietnamese** for Vietnamese NOC engineers. Keep exact technical identifiers, hostnames, IPs, ports, HTTP codes, CLI commands, and priority codes (`P1`–`P4`) verbatim (e.g., `postgres-db`, `172.28.1.12:5432`, `HTTP 503`, `redis-cli PING`).
 """
 
 

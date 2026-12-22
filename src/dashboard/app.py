@@ -53,27 +53,32 @@ RESULTS_DIR = _PROJECT_ROOT / "results"
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
 
 html, body, [class*="css"] {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .stApp {
-    background: radial-gradient(circle at 12% 0%, #111c38 0%, #090e1a 48%, #070b14 100%);
+    background-color: #060b16;
+    background-image:
+        radial-gradient(circle at 14% 0%, rgba(29, 78, 216, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 88% 8%, rgba(16, 185, 129, 0.14) 0%, transparent 40%),
+        radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 26px 26px;
     color: #E2E8F0;
 }
 
-/* Ẩn header mặc định rườm rà */
+/* Header tinh gọn */
 header[data-testid="stHeader"] {
-    background: rgba(9, 14, 26, 0.75);
-    backdrop-filter: blur(10px);
+    background: rgba(6, 11, 22, 0.72);
+    backdrop-filter: blur(12px);
 }
 
 /* Sidebar */
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0d1526 0%, #090f1d 100%);
-    border-right: 1px solid rgba(148, 163, 184, 0.14);
+    background: linear-gradient(180deg, #0b1324 0%, #070d1a 100%);
+    border-right: 1px solid rgba(56, 189, 248, 0.14);
 }
 section[data-testid="stSidebar"] .stMarkdown h1,
 section[data-testid="stSidebar"] .stMarkdown h2,
@@ -83,12 +88,12 @@ section[data-testid="stSidebar"] .stMarkdown h3 {
 
 /* Hero Banner */
 .hero-banner {
-    background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(23, 37, 84, 0.88) 52%, rgba(13, 148, 136, 0.35) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.94) 0%, rgba(23, 37, 84, 0.84) 55%, rgba(6, 95, 70, 0.42) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 18px;
     padding: 22px 28px;
     margin-bottom: 18px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     position: relative;
     overflow: hidden;
 }
@@ -98,42 +103,48 @@ section[data-testid="stSidebar"] .stMarkdown h3 {
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 .hero-badge {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    background: rgba(16, 185, 129, 0.16);
-    border: 1px solid rgba(16, 185, 129, 0.45);
-    color: #34D399;
+    gap: 8px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    color: #6EE7B7;
     font-size: 12px;
-    font-weight: 600;
-    padding: 4px 12px;
+    font-weight: 700;
+    padding: 5px 14px;
     border-radius: 999px;
+    letter-spacing: 0.2px;
 }
 .hero-dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: #10B981;
-    box-shadow: 0 0 8px #10B981;
+    box-shadow: 0 0 10px #10B981;
 }
 .hero-course {
     color: #94A3B8;
     font-size: 12.5px;
-    font-weight: 500;
+    font-weight: 600;
+    background: rgba(15, 23, 42, 0.55);
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
 }
 .hero-title {
-    font-size: 25px;
+    font-size: 26px;
     font-weight: 800;
     color: #F8FAFC;
-    letter-spacing: -0.3px;
-    margin: 2px 0 6px 0;
+    letter-spacing: -0.4px;
+    margin: 2px 0 7px 0;
 }
 .hero-sub {
     color: #CBD5E1;
-    font-size: 13.5px;
+    font-size: 13.8px;
+    line-height: 1.55;
     margin: 0;
 }
 
@@ -148,59 +159,62 @@ section[data-testid="stSidebar"] .stMarkdown h3 {
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .kpi-card {
-    background: rgba(15, 23, 42, 0.78);
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.88) 0%, rgba(10, 17, 32, 0.92) 100%);
     border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 14px;
+    border-top: 3px solid var(--accent, #38BDF8);
+    border-radius: 15px;
     padding: 16px 18px;
-    backdrop-filter: blur(10px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-    border-left: 4px solid var(--accent, #38BDF8);
-    transition: transform 0.18s ease, border-color 0.18s ease;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .kpi-card:hover {
-    transform: translateY(-2px);
-    border-color: rgba(148, 163, 184, 0.35);
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42);
+    border-color: rgba(148, 163, 184, 0.34);
 }
 .kpi-label {
-    font-size: 11.5px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.65px;
     color: #94A3B8;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
 }
 .kpi-value {
-    font-size: 27px;
+    font-size: 29px;
     font-weight: 800;
     color: #F8FAFC;
-    line-height: 1.15;
+    line-height: 1.1;
+    letter-spacing: -0.5px;
 }
 .kpi-foot {
-    font-size: 11.5px;
+    font-size: 11.8px;
     color: #94A3B8;
-    margin-top: 6px;
+    margin-top: 8px;
 }
 
 /* Tabs */
 .stTabs [data-baseweb="tab-list"] {
     gap: 8px;
-    background: rgba(15, 23, 42, 0.72);
+    background: rgba(15, 23, 42, 0.82);
     padding: 6px;
-    border-radius: 12px;
-    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    margin-bottom: 12px;
 }
 .stTabs [data-baseweb="tab"] {
-    border-radius: 9px;
-    padding: 9px 16px;
+    border-radius: 10px;
+    padding: 10px 18px;
     font-weight: 600;
     font-size: 13.5px;
     color: #94A3B8;
     background: transparent;
 }
 .stTabs [aria-selected="true"] {
-    background: linear-gradient(135deg, #1D4ED8 0%, #0284C7 100%) !important;
+    background: linear-gradient(135deg, #2563EB 0%, #0284C7 100%) !important;
     color: #FFFFFF !important;
-    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+    box-shadow: 0 6px 16px rgba(2, 132, 199, 0.38);
 }
 .stTabs [data-baseweb="tab-highlight"] {
     display: none;
@@ -208,98 +222,205 @@ section[data-testid="stSidebar"] .stMarkdown h3 {
 
 /* Section Title */
 .sec-title {
-    font-size: 17px;
-    font-weight: 700;
+    font-size: 17.5px;
+    font-weight: 800;
     color: #F8FAFC;
-    margin: 14px 0 10px 0;
-    padding-bottom: 6px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    margin: 18px 0 12px 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+    letter-spacing: -0.2px;
 }
 
-/* Incident Card */
+/* Incident Card — 2-Column Executive Layout */
 .inc-card {
-    background: rgba(15, 23, 42, 0.82);
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.92) 0%, rgba(10, 16, 30, 0.95) 100%);
     border: 1px solid rgba(148, 163, 184, 0.18);
     border-left: 5px solid var(--pcolor, #38BDF8);
-    border-radius: 14px;
-    padding: 18px 20px;
+    border-radius: 16px;
+    padding: 18px 22px;
     margin-bottom: 14px;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
 }
 .inc-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+.inc-title-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 10px;
 }
 .inc-title {
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 16.5px;
+    font-weight: 800;
     color: #F8FAFC;
+}
+.cid-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #34D399;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    padding: 2px 9px;
+    border-radius: 6px;
+}
+.model-pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #93C5FD;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.28);
+    padding: 2px 10px;
+    border-radius: 999px;
+}
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.conf-pill {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #E2E8F0;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    padding: 4px 10px;
+    border-radius: 999px;
 }
 .prio-pill {
     display: inline-block;
-    padding: 4px 12px;
+    padding: 4px 13px;
     border-radius: 999px;
     font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.4px;
+    font-weight: 800;
+    letter-spacing: 0.35px;
     color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+.inc-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 18px;
+    align-items: start;
+}
+@media (max-width: 980px) {
+    .inc-grid { grid-template-columns: 1fr; }
 }
 .rc-box {
-    background: rgba(15, 118, 110, 0.14);
-    border: 1px solid rgba(45, 212, 191, 0.3);
-    border-radius: 9px;
-    padding: 9px 13px;
-    font-size: 13px;
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.18), rgba(15, 118, 110, 0.08));
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    border-radius: 11px;
+    padding: 11px 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
     color: #CCFBF1;
-    margin-bottom: 10px;
+    margin-bottom: 11px;
 }
 .inc-body {
     font-size: 13.5px;
-    line-height: 1.55;
+    line-height: 1.6;
     color: #CBD5E1;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
+}
+.chip-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #94A3B8;
+    margin-bottom: 6px;
 }
 .chip-row {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin: 6px 0 10px 0;
 }
 .host-chip {
-    background: rgba(56, 189, 248, 0.14);
+    background: rgba(56, 189, 248, 0.12);
     border: 1px solid rgba(56, 189, 248, 0.32);
     color: #7DD3FC;
-    font-size: 11.5px;
+    font-size: 11.8px;
     font-weight: 600;
-    padding: 2px 9px;
-    border-radius: 6px;
-    font-family: monospace;
+    padding: 3px 10px;
+    border-radius: 7px;
+    font-family: 'JetBrains Mono', monospace;
 }
-.rem-list {
-    margin: 6px 0 0 0;
-    padding-left: 18px;
-    color: #E2E8F0;
+.rem-panel {
+    background: rgba(6, 11, 22, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 12px;
+    padding: 13px 15px;
+}
+.rem-title {
+    font-size: 11.8px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #38BDF8;
+    margin-bottom: 10px;
+}
+.rem-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin-bottom: 9px;
     font-size: 13px;
-    line-height: 1.55;
+    line-height: 1.5;
+    color: #E2E8F0;
 }
-.rem-list li {
-    margin-bottom: 3px;
+.rem-item:last-child {
+    margin-bottom: 0;
+}
+.rem-num {
+    flex-shrink: 0;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #7DD3FC;
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
 }
 
 /* Triage Callout */
+.handoff-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 14px;
+    margin-top: 10px;
+}
+@media (max-width: 980px) {
+    .handoff-grid { grid-template-columns: 1fr; }
+}
 .handoff-box {
-    background: linear-gradient(135deg, rgba(30, 58, 138, 0.42), rgba(15, 23, 42, 0.85));
-    border: 1px solid rgba(96, 165, 250, 0.35);
+    background: linear-gradient(135deg, rgba(30, 58, 138, 0.36), rgba(15, 23, 42, 0.9));
+    border: 1px solid rgba(96, 165, 250, 0.32);
     border-radius: 14px;
     padding: 16px 20px;
-    margin-top: 10px;
     color: #E2E8F0;
     font-size: 13.5px;
-    line-height: 1.6;
+    line-height: 1.62;
+}
+.handoff-sub {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #93C5FD;
+    margin-bottom: 7px;
 }
 </style>
 """,
@@ -320,8 +441,8 @@ def get_sample_benchmark_data(scenario_name: str) -> pd.DataFrame:
     return gen.generate_single_scenario(scenario_name)
 
 
-@st.cache_data
 def load_json_if_exists(path_str: str) -> Optional[Dict[str, Any]]:
+    """Đọc file JSON mới nhất trực tiếp từ đĩa (luôn cập nhật ngay khi có kết quả mới)."""
     p = Path(path_str)
     if not p.exists():
         return None
@@ -360,21 +481,28 @@ def style_plotly(fig: go.Figure, height: int = 390) -> go.Figure:
     return fig
 
 
-# Topology thật của cụm Docker Lab (dùng khi hiển thị dữ liệu thật từ Prometheus/Alertmanager)
+# Topology thật đầy đủ 13 container của cụm Docker Lab (khớp 100% docker-compose.yml)
 REAL_DOCKER_TOPOLOGY: Dict[str, Dict[str, Dict[str, Any]]] = {
     "border": {
-        "net-gateway": {"role": "gateway", "rack": "docker-net", "uplinks": []},
+        "net-gateway": {"role": "gateway (172.28.1.14)", "rack": "service-tier", "uplinks": []},
+        "grafana": {"role": "dashboard (172.28.0.14)", "rack": "monitoring-tier", "uplinks": []},
+        "alert-collector": {"role": "webhook-api (172.28.0.20)", "rack": "aiops-tier", "uplinks": []},
     },
     "routers": {
-        "web-nginx": {"role": "reverse-proxy", "rack": "docker-net", "uplinks": ["net-gateway"]},
+        "web-nginx": {"role": "reverse-proxy (172.28.1.10)", "rack": "service-tier", "uplinks": ["net-gateway"]},
+        "prometheus": {"role": "tsdb & rules (172.28.0.10)", "rack": "monitoring-tier", "uplinks": ["grafana"]},
+        "alertmanager": {"role": "alert-router (172.28.0.11)", "rack": "monitoring-tier", "uplinks": ["alert-collector", "prometheus"]},
     },
     "switches": {
-        "app-api": {"role": "backend-api", "rack": "docker-net", "uplink_to": "web-nginx"},
+        "app-api": {"role": "backend-api (172.28.1.11)", "rack": "service-tier", "uplink_to": "web-nginx"},
+        "blackbox-exporter": {"role": "http/tcp/dns/icmp (172.28.0.15)", "rack": "exporter-tier", "uplink_to": "prometheus"},
+        "cadvisor": {"role": "container-metrics (172.28.0.13)", "rack": "exporter-tier", "uplink_to": "prometheus"},
+        "node-exporter": {"role": "host-metrics (172.28.0.12)", "rack": "exporter-tier", "uplink_to": "prometheus"},
     },
     "servers": {
-        "postgres-db": {"role": "database", "rack": "docker-net", "connected_to": "app-api"},
-        "redis-cache": {"role": "cache", "rack": "docker-net", "connected_to": "app-api"},
-        "coredns": {"role": "dns", "rack": "docker-net", "connected_to": "app-api"},
+        "postgres-db": {"role": "postgresql (172.28.1.12:5432)", "rack": "data-tier", "connected_to": "app-api", "uplinks": ["blackbox-exporter"]},
+        "redis-cache": {"role": "redis (172.28.1.13:6379)", "rack": "data-tier", "connected_to": "app-api", "uplinks": ["blackbox-exporter"]},
+        "coredns": {"role": "dns-server (172.28.1.15:53)", "rack": "network-tier", "connected_to": "app-api", "uplinks": ["blackbox-exporter"]},
     },
 }
 
@@ -404,10 +532,10 @@ def render_topology_html(alerts_df: pd.DataFrame) -> str:
 
     tiers = (
         [
-            ("border", "TẦNG 1 · GATEWAY (LINUX TC NETEM / STRESS-NG)", 58),
-            ("routers", "TẦNG 2 · WEB PROXY (NGINX)", 162),
-            ("switches", "TẦNG 3 · BACKEND SERVICE (APP-API)", 272),
-            ("servers", "TẦNG 4 · DỊCH VỤ LÕI (POSTGRESQL · REDIS · COREDNS)", 392),
+            ("border", "TẦNG 1 · GATEWAY & ĐIỀU HÀNH AIOPS (NET-GATEWAY · GRAFANA · ALERT-COLLECTOR)", 58),
+            ("routers", "TẦNG 2 · PROXY & HỆ THỐNG GIÁM SÁT LÕI (WEB-NGINX · PROMETHEUS · ALERTMANAGER)", 162),
+            ("switches", "TẦNG 3 · BACKEND & EXPORTERS (APP-API · BLACKBOX · CADVISOR · NODE-EXPORTER)", 272),
+            ("servers", "TẦNG 4 · DỊCH VỤ DỮ LIỆU & MẠNG LÕI (POSTGRESQL · REDIS · COREDNS)", 392),
         ]
         if is_real_lab
         else [
@@ -594,17 +722,17 @@ st.sidebar.divider()
 
 saved_report_path = RESULTS_DIR / "full_experiment_report.json"
 live_alerts_path = RESULTS_DIR / "live_alerts.json"
-mode_options = ["⚡ Chạy Trực Tiếp (Live Pipeline)"]
-if saved_report_path.exists():
-    mode_options.insert(0, "📂 Xem Kết Quả Gemini 3.8 Flash Đã Lưu")
+mode_options = ["⚡ Chạy Trực Tiếp (Live Benchmark)"]
 if live_alerts_path.exists():
-    mode_options.insert(0, "🔴 Dữ Liệu Thật Từ Docker Lab (Prometheus)")
+    mode_options.insert(0, "🔴 Chạy Lại Trên Dữ Liệu Docker Lab (Chọn LLM)")
+if saved_report_path.exists():
+    mode_options.insert(0, "📂 Xem Kết Quả LLM Thật Đã Lưu (Docker Lab)")
 
 run_mode = st.sidebar.radio(
     "Chế độ hiển thị:",
     options=mode_options,
     index=0,
-    help="Chọn 'Xem Kết Quả Gemini Đã Lưu' để trình chiếu tức thì kết quả LLM thật khi demo.",
+    help="Mặc định hiển thị ngay kết quả LLM thật (Groq) trên 56 cảnh báo Docker Lab để demo tức thì.",
 )
 
 available_scenarios = ["ALL_BENCHMARK"] + get_all_scenario_names()
@@ -770,8 +898,8 @@ if run_mode.startswith("🔴"):
     mode_tag = f"REAL DOCKER LAB · Prometheus & Alertmanager · {llm_choice.upper()}{tau_suffix}"
     input_foot = "Cảnh báo THẬT từ Prometheus/Alertmanager"
 elif run_mode.startswith("📂"):
-    mode_tag = f"Saved Real Experiment Report{tau_suffix}"
-    input_foot = "Dữ liệu từ báo cáo thực nghiệm đã lưu"
+    mode_tag = f"DỮ LIỆU LAB THẬT · GROQ LLM (ĐÃ LƯU){tau_suffix}"
+    input_foot = "56 cảnh báo thật từ Prometheus/Alertmanager"
 else:
     mode_tag = f"Live · {llm_choice.upper()} · α={alpha:.2f}{tau_suffix}"
     input_foot = "Luồng sự cố + 15% nhiễu nền"
@@ -986,10 +1114,10 @@ with tab3:
             )
 
         prio_styles = {
-            "P1": ("#EF4444", "🔴 P1 · CRITICAL"),
-            "P2": ("#F97316", "🟠 P2 · HIGH"),
-            "P3": ("#EAB308", "🟡 P3 · MEDIUM"),
-            "P4": ("#38BDF8", "🔵 P4 · LOW / NOISE"),
+            "P1": ("#EF4444", "🔴 P1 · KHẨN CẤP"),
+            "P2": ("#F97316", "🟠 P2 · CAO"),
+            "P3": ("#EAB308", "🟡 P3 · TRUNG BÌNH"),
+            "P4": ("#38BDF8", "🔵 P4 · THẤP / NHIỄU"),
         }
 
         for idx, inc in enumerate(incidents, 1):
@@ -997,45 +1125,92 @@ with tab3:
             if prio not in prio_filter:
                 continue
             pcolor, plabel = prio_styles.get(prio, ("#38BDF8", prio))
-            provider_tag = inc.get("llm_model") or inc.get("llm_provider") or "LLM"
+            prov = str(inc.get("llm_provider") or "LLM")
+            mod = str(inc.get("llm_model") or "")
+            provider_tag = (
+                "Giả lập offline (Mock)"
+                if prov.lower() == "mock"
+                else (f"⚡ {prov} · {mod}" if mod and mod != "none" else f"⚡ {prov}")
+            )
+            conf_val = float(inc.get("confidence_score") or 0.0)
+            conf_pct = f"{conf_val * 100:.0f}%" if conf_val <= 1.0 else f"{conf_val:.0f}%"
             rc_text = html.escape(str(inc.get("root_cause", "")))
             sum_text = html.escape(str(inc.get("incident_summary", "")))
             services = inc.get("affected_services", []) or []
             chips_html = "".join(f'<span class="host-chip">{html.escape(str(s))}</span>' for s in services[:8])
             steps = inc.get("remediation_steps", []) or []
-            steps_html = "".join(f"<li>{html.escape(str(s))}</li>" for s in steps[:5])
+            import re as _re
+            clean_steps = [
+                _re.sub(r"^(?:step\s*\d+\s*[:\.\-]\s*|bước\s*\d+\s*[:\.\-]\s*|\d+\.\s*)", "", str(s).strip(), flags=_re.IGNORECASE)
+                for s in steps[:5]
+            ]
+            steps_html = "".join(
+                f'<div class="rem-item"><span class="rem-num">{s_i}</span><span>{html.escape(s)}</span></div>'
+                for s_i, s in enumerate(clean_steps, 1)
+            )
 
             st.markdown(
                 f"""
                 <div class="inc-card" style="--pcolor:{pcolor};">
                   <div class="inc-header">
-                    <div class="inc-title">Sự cố #{idx} · <code>{html.escape(str(inc.get('cluster_id', '')))}</code>
-                      <span style="font-size:11.5px;color:#94A3B8;font-weight:500;margin-left:8px;">({html.escape(str(provider_tag))})</span>
+                    <div class="inc-title-wrap">
+                      <span class="inc-title">Sự cố #{idx}</span>
+                      <span class="cid-pill">{html.escape(str(inc.get('cluster_id', '')))}</span>
+                      <span class="model-pill">{html.escape(provider_tag)}</span>
                     </div>
-                    <span class="prio-pill" style="background:{pcolor};">{plabel}</span>
+                    <div class="header-right">
+                      <span class="conf-pill">Độ tin cậy: {conf_pct}</span>
+                      <span class="prio-pill" style="background:{pcolor};">{plabel}</span>
+                    </div>
                   </div>
-                  <div class="rc-box"><b>🎯 Nguyên nhân gốc (Root Cause):</b> {rc_text}</div>
-                  <div class="inc-body">{sum_text}</div>
-                  {f'<div class="chip-row">{chips_html}</div>' if chips_html else ''}
-                  {f'<div style="font-size:12.5px;font-weight:700;color:#94A3B8;margin-top:6px;">🛠️ KHUYẾN NGHỊ XỬ LÝ:</div><ol class="rem-list">{steps_html}</ol>' if steps_html else ''}
+                  <div class="inc-grid">
+                    <div>
+                      <div class="rc-box"><b>🎯 Nguyên nhân gốc (Root Cause):</b> {rc_text}</div>
+                      <div class="inc-body">{sum_text}</div>
+                      {f'<div class="chip-label">Thiết bị / Dịch vụ bị ảnh hưởng</div><div class="chip-row">{chips_html}</div>' if chips_html else ''}
+                    </div>
+                    <div class="rem-panel">
+                      <div class="rem-title">🛠️ Khuyến nghị xử lý tức thì</div>
+                      {steps_html if steps_html else '<div style="color:#94A3B8;font-size:13px;">Chưa có khuyến nghị bổ sung.</div>'}
+                    </div>
+                  </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
-            with st.expander(f"🔎 Xem chuỗi suy luận Chain-of-Thought & Token ({inc.get('cluster_id')})"):
+            with st.expander(f"🔎 Xem chi tiết suy luận Chain-of-Thought & Token ({inc.get('cluster_id')})"):
                 st.json({
-                    "confidence_score": inc.get("confidence_score"),
-                    "priority_justification": inc.get("priority_justification"),
-                    "raw_reasoning": inc.get("raw_reasoning"),
-                    "token_usage": inc.get("token_usage"),
+                    "độ_tin_cậy": inc.get("confidence_score"),
+                    "lý_do_xếp_ưu_tiên": inc.get("priority_justification"),
+                    "suy_luận_chi_tiết": inc.get("raw_reasoning"),
+                    "thống_kê_token": inc.get("token_usage"),
                 })
 
         triage = proposed_res.get("triage_report")
         if triage and triage.get("overall_situation_summary"):
             st.markdown('<div class="sec-title">📋 Báo Cáo Bàn Giao Ca Trực NOC (Shift Handoff)</div>', unsafe_allow_html=True)
+            obs_text = str(triage.get("cross_incident_observations") or "").strip()
+            staff_plan = triage.get("staff_allocation_plan") or {}
+            staff_text = str(staff_plan.get("summary") or "").strip() if isinstance(staff_plan, dict) else ""
+            right_html = ""
+            if obs_text or staff_text:
+                right_html = (
+                    '<div class="handoff-box">'
+                    + (f'<div class="handoff-sub">🔗 Tương quan liên sự cố</div><div style="margin-bottom:12px;">{html.escape(obs_text)}</div>' if obs_text else "")
+                    + (f'<div class="handoff-sub">👥 Gợi ý phân công kỹ sư trực</div><div>{html.escape(staff_text)}</div>' if staff_text else "")
+                    + '</div>'
+                )
             st.markdown(
-                f'<div class="handoff-box">{html.escape(str(triage.get("overall_situation_summary", "")))}</div>',
+                f"""
+                <div class="handoff-grid">
+                  <div class="handoff-box">
+                    <div class="handoff-sub">🌐 Toàn cảnh hệ thống</div>
+                    <div>{html.escape(str(triage.get("overall_situation_summary", "")))}</div>
+                  </div>
+                  {right_html}
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
 
@@ -1049,7 +1224,7 @@ with tab4:
     m_rule = report["baseline_rulebased"].get("clustering_metrics") or {}
     m_tfidf = report["baseline_tfidf"].get("clustering_metrics") or {}
 
-    metrics_names = ["Reduction Rate (%)", "Incident Recall", "Precision", "Purity", "ARI", "NMI"]
+    metrics_names = ["Tỷ lệ giảm (%)", "Bao phủ (Recall)", "Chính xác (Prec)", "Thuần khiết (Purity)", "ARI", "NMI"]
     v_rule = [
         m_rule.get("alert_reduction_rate", 0),
         m_rule.get("incident_recall", 0) * 100,
