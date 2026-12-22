@@ -96,11 +96,30 @@ def receive_webhook():
             labels = raw.get("labels", {})
             annotations = raw.get("annotations", {})
 
-            # Trích xuất các trường chuẩn hoá
+            # Trích xuất các trường chuẩn hoá (hỗ trợ cả Blackbox, cAdvisor, Node Exporter)
             alert_id = f"alert_{uuid.uuid4().hex[:8]}"
             alert_name = labels.get("alertname", "UnknownAlert")
             severity = labels.get("severity", "warning").lower()
-            instance = labels.get("instance", "unknown-device")
+
+            raw_instance = labels.get("name") or labels.get("instance", "unknown-device")
+            # Chuẩn hóa IP/URL nội bộ của lab sang tên node gọn gàng (vẫn giữ raw trong labels)
+            _IP_MAP = {
+                "172.28.1.10": "web-nginx",
+                "172.28.1.11": "app-api",
+                "172.28.1.12": "postgres-db",
+                "172.28.1.13": "redis-cache",
+                "172.28.1.14": "net-gateway",
+                "172.28.1.15": "coredns",
+            }
+            instance = str(raw_instance)
+            if instance.startswith("http://") or instance.startswith("https://"):
+                instance = instance.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
+            elif ":" in instance:
+                host_part = instance.split(":", 1)[0]
+                instance = _IP_MAP.get(host_part, host_part)
+            else:
+                instance = _IP_MAP.get(instance, instance)
+
             status = raw.get("status", "firing")
             starts_at = raw.get("startsAt", datetime.now(timezone.utc).isoformat())
 

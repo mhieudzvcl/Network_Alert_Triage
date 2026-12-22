@@ -1,0 +1,8 @@
+FROM python:3.11-alpine
+
+WORKDIR /app
+RUN pip install --no-cache-dir flask
+COPY src/real_lab/app_api.py /app/app_api.py
+
+EXPOSE 8000
+CMD ["python", "/app/app_api.py"]

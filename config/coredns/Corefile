@@ -1,0 +1,17 @@
+# =============================================================================
+# CoreDNS Configuration — Real internal DNS server for AIOps Lab
+# =============================================================================
+.:53 {
+    hosts {
+        172.28.1.10 web.internal.local
+        172.28.1.11 api.internal.local
+        172.28.1.12 db.internal.local
+        172.28.1.13 redis.internal.local
+        172.28.1.14 gw.internal.local
+        fallthrough
+    }
+    forward . 8.8.8.8 1.1.1.1
+    log
+    errors
+    health :8080
+}

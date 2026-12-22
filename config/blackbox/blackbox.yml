@@ -1,0 +1,32 @@
+# =============================================================================
+# Blackbox Exporter Configuration — Real HTTP, TCP, DNS, ICMP Probes
+# =============================================================================
+modules:
+  http_2xx:
+    prober: http
+    timeout: 4s
+    http:
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      valid_status_codes: [200]
+      method: GET
+      follow_redirects: true
+
+  tcp_connect:
+    prober: tcp
+    timeout: 3s
+
+  dns_internal:
+    prober: dns
+    timeout: 3s
+    dns:
+      transport_protocol: "udp"
+      query_name: "api.internal.local"
+      query_type: "A"
+      valid_rcodes:
+        - NOERROR
+
+  icmp_ping:
+    prober: icmp
+    timeout: 3s
+    icmp:
+      preferred_ip_protocol: "ip4"

@@ -1,401 +1,143 @@
 # =============================================================================
-# Prometheus Alert Rules - Quy tắc cảnh báo
-# Project B3 - Alert Clustering and Prioritization
-# =============================================================================
-# Tập hợp đầy đủ các quy tắc cảnh báo cho giám sát mạng bao gồm:
-# - Tình trạng node / Node health
-# - Tài nguyên hệ thống (CPU, Memory, Disk)
-# - Mạng (Latency, Packet Loss, Bandwidth, Interface)
-# - Dịch vụ (HTTP, DNS, BGP, Certificate)
-# - Tỷ lệ lỗi / Error rates
+# Prometheus Real Alert Rules — PromQL trên metric thật (Blackbox/cAdvisor/Node)
 # =============================================================================
 
 groups:
-  # ===========================================================================
-  # Nhóm 1: Tình trạng Node / Node Health
-  # ===========================================================================
-  - name: node_health
+  # 1. Cảnh báo dịch vụ HTTP (Nginx & Backend API)
+  - name: real_http_probes
     rules:
-      # -----------------------------------------------------------------------
-      # NodeDown - Instance không phản hồi / Instance unreachable
-      # -----------------------------------------------------------------------
-      - alert: NodeDown
-        expr: up == 0
-        for: 30s
+      - alert: HTTPServiceDown
+        expr: probe_success{job="blackbox-http"} == 0
+        for: 5s
         labels:
           severity: critical
-          service: infrastructure
-          team: infra
-          category: availability
+          service: http
+          layer: application
         annotations:
-          summary: "Node {{ $labels.instance }} đã ngừng hoạt động"
-          description: >
-            Instance {{ $labels.instance }} (job: {{ $labels.job }}) 
-            đã không phản hồi trong hơn 30 giây. 
-            Cần kiểm tra ngay lập tức.
-          runbook_url: "https://wiki.internal/runbook/node-down"
+          summary: "HTTP endpoint {{ $labels.instance }} không phản hồi 200 OK"
+          description: "Blackbox HTTP probe tới {{ $labels.instance }} thất bại (probe_success=0). Có thể dịch vụ hoặc dependency (DB/Redis/DNS) đã sập."
 
-  # ===========================================================================
-  # Nhóm 2: Tài nguyên hệ thống / System Resources
-  # ===========================================================================
-  - name: system_resources
+      - alert: HTTP5xxServerError
+        expr: probe_http_status_code{job="blackbox-http"} >= 500
+        for: 5s
+        labels:
+          severity: critical
+          service: http
+          layer: application
+        annotations:
+          summary: "HTTP {{ $value }} lỗi máy chủ tại {{ $labels.instance }}"
+          description: "Endpoint {{ $labels.instance }} trả mã lỗi HTTP {{ $value }} (502 Bad Gateway / 503 Service Unavailable) do sự cố tầng phụ thuộc."
+
+      - alert: HighHTTPLatency
+        expr: probe_duration_seconds{job="blackbox-http"} > 0.25
+        for: 10s
+        labels:
+          severity: warning
+          service: http
+          layer: performance
+        annotations:
+          summary: "Độ trễ HTTP cao tại {{ $labels.instance }}: {{ $value | printf \"%.3f\" }}s"
+          description: "Thời gian phản hồi HTTP của {{ $labels.instance }} vượt 250ms (hiện tại {{ $value | printf \"%.3f\" }}s)."
+
+  # 2. Cảnh báo cổng TCP (PostgreSQL, Redis, Web, API)
+  - name: real_tcp_probes
     rules:
-      # -----------------------------------------------------------------------
-      # HighCPU - CPU sử dụng cao / High CPU usage
-      # -----------------------------------------------------------------------
-      - alert: HighCPU
-        expr: device_cpu_usage_percent > 80
-        for: 1m
-        labels:
-          severity: warning
-          service: compute
-          team: "{{ $labels.team }}"
-          category: performance
-        annotations:
-          summary: "CPU cao trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Thiết bị {{ $labels.device }} ({{ $labels.device_type }}) 
-            đang sử dụng {{ $value | printf "%.1f" }}% CPU, vượt ngưỡng 80%.
-            Đã duy trì hơn 1 phút.
-
-      # -----------------------------------------------------------------------
-      # HighCPUCritical - CPU cực cao / Critical CPU usage
-      # -----------------------------------------------------------------------
-      - alert: HighCPUCritical
-        expr: device_cpu_usage_percent > 95
-        for: 30s
+      - alert: TCPPortUnreachable
+        expr: probe_success{job="blackbox-tcp"} == 0
+        for: 5s
         labels:
           severity: critical
-          service: compute
-          team: "{{ $labels.team }}"
-          category: performance
+          service: tcp
+          layer: transport
         annotations:
-          summary: "CPU cực cao trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Thiết bị {{ $labels.device }} đang sử dụng {{ $value | printf "%.1f" }}% CPU.
-            Hệ thống có thể bị treo. Cần can thiệp ngay.
+          summary: "Cổng TCP {{ $labels.instance }} không thể kết nối"
+          description: "Kết nối TCP tới {{ $labels.instance }} bị từ chối hoặc timeout. Dịch vụ (PostgreSQL/Redis/Web/API) đã dừng hoặc bị cô lập mạng."
 
-      # -----------------------------------------------------------------------
-      # HighMemory - Memory sử dụng cao / High memory usage
-      # -----------------------------------------------------------------------
-      - alert: HighMemory
-        expr: device_memory_usage_percent > 85
-        for: 1m
-        labels:
-          severity: warning
-          service: compute
-          team: "{{ $labels.team }}"
-          category: performance
-        annotations:
-          summary: "Memory cao trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Thiết bị {{ $labels.device }} ({{ $labels.device_type }}) 
-            đang sử dụng {{ $value | printf "%.1f" }}% bộ nhớ, vượt ngưỡng 85%.
-
-      # -----------------------------------------------------------------------
-      # HighMemoryCritical - Memory cực cao / Critical memory usage
-      # -----------------------------------------------------------------------
-      - alert: HighMemoryCritical
-        expr: device_memory_usage_percent > 95
-        for: 30s
-        labels:
-          severity: critical
-          service: compute
-          team: "{{ $labels.team }}"
-          category: performance
-        annotations:
-          summary: "Memory cực cao trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Thiết bị {{ $labels.device }} sử dụng {{ $value | printf "%.1f" }}% bộ nhớ.
-            Nguy cơ OOM (Out of Memory). Cần can thiệp ngay.
-
-      # -----------------------------------------------------------------------
-      # DiskSpaceWarning - Ổ đĩa sắp đầy / Disk space warning
-      # -----------------------------------------------------------------------
-      - alert: DiskSpaceWarning
-        expr: device_disk_usage_percent > 80
-        for: 5m
-        labels:
-          severity: warning
-          service: storage
-          team: "{{ $labels.team }}"
-          category: capacity
-        annotations:
-          summary: "Ổ đĩa {{ $labels.mount }} trên {{ $labels.device }} sắp đầy: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Phân vùng {{ $labels.mount }} trên {{ $labels.device }} 
-            đã sử dụng {{ $value | printf "%.1f" }}%. Cần dọn dẹp hoặc mở rộng.
-
-      # -----------------------------------------------------------------------
-      # DiskSpaceCritical - Ổ đĩa gần đầy / Critical disk space
-      # -----------------------------------------------------------------------
-      - alert: DiskSpaceCritical
-        expr: device_disk_usage_percent > 95
-        for: 1m
-        labels:
-          severity: critical
-          service: storage
-          team: "{{ $labels.team }}"
-          category: capacity
-        annotations:
-          summary: "Ổ đĩa {{ $labels.mount }} trên {{ $labels.device }} SẮP ĐẦY: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            KHẨN CẤP: Phân vùng {{ $labels.mount }} trên {{ $labels.device }} 
-            đã sử dụng {{ $value | printf "%.1f" }}%. 
-            Dịch vụ có thể ngừng hoạt động do hết dung lượng.
-
-  # ===========================================================================
-  # Nhóm 3: Mạng / Network
-  # ===========================================================================
-  - name: network
+  # 3. Cảnh báo DNS thật (CoreDNS)
+  - name: real_dns_probes
     rules:
-      # -----------------------------------------------------------------------
-      # NetworkInterfaceDown - Interface mạng ngừng hoạt động
-      # -----------------------------------------------------------------------
-      - alert: NetworkInterfaceDown
-        expr: device_interface_up == 0
-        for: 15s
-        labels:
-          severity: critical
-          service: network
-          team: network
-          category: connectivity
-        annotations:
-          summary: "Interface {{ $labels.interface }} trên {{ $labels.device }} đã DOWN"
-          description: >
-            Interface mạng {{ $labels.interface }} trên thiết bị {{ $labels.device }} 
-            đã ngừng hoạt động. Có thể ảnh hưởng đến kết nối mạng.
-
-      # -----------------------------------------------------------------------
-      # HighNetworkLatency - Độ trễ mạng cao / High network latency
-      # -----------------------------------------------------------------------
-      - alert: HighNetworkLatency
-        expr: device_network_latency_ms > 100
-        for: 1m
-        labels:
-          severity: warning
-          service: network
-          team: network
-          category: performance
-        annotations:
-          summary: "Độ trễ cao từ {{ $labels.device }} đến {{ $labels.target }}: {{ $value | printf \"%.1f\" }}ms"
-          description: >
-            Độ trễ mạng từ {{ $labels.device }} đến {{ $labels.target }} 
-            đạt {{ $value | printf "%.1f" }}ms, vượt ngưỡng 100ms.
-
-      # -----------------------------------------------------------------------
-      # HighNetworkLatencyCritical - Độ trễ cực cao
-      # -----------------------------------------------------------------------
-      - alert: HighNetworkLatencyCritical
-        expr: device_network_latency_ms > 500
-        for: 30s
-        labels:
-          severity: critical
-          service: network
-          team: network
-          category: performance
-        annotations:
-          summary: "Độ trễ CỰC CAO từ {{ $labels.device }}: {{ $value | printf \"%.1f\" }}ms"
-          description: >
-            Độ trễ mạng từ {{ $labels.device }} đến {{ $labels.target }} 
-            đạt {{ $value | printf "%.1f" }}ms. Kết nối gần như không thể sử dụng.
-
-      # -----------------------------------------------------------------------
-      # PacketLoss - Mất gói tin / Packet loss detected
-      # -----------------------------------------------------------------------
-      - alert: PacketLoss
-        expr: device_packet_loss_percent > 5
-        for: 1m
-        labels:
-          severity: warning
-          service: network
-          team: network
-          category: reliability
-        annotations:
-          summary: "Mất gói tin trên {{ $labels.device }}/{{ $labels.interface }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Interface {{ $labels.interface }} trên {{ $labels.device }} 
-            đang mất {{ $value | printf "%.1f" }}% gói tin, vượt ngưỡng 5%.
-
-      # -----------------------------------------------------------------------
-      # PacketLossCritical - Mất gói tin nghiêm trọng
-      # -----------------------------------------------------------------------
-      - alert: PacketLossCritical
-        expr: device_packet_loss_percent > 20
-        for: 30s
-        labels:
-          severity: critical
-          service: network
-          team: network
-          category: reliability
-        annotations:
-          summary: "Mất gói tin NGHIÊM TRỌNG trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Interface {{ $labels.interface }} trên {{ $labels.device }} 
-            mất {{ $value | printf "%.1f" }}% gói tin. Kết nối bị ảnh hưởng nghiêm trọng.
-
-      # -----------------------------------------------------------------------
-      # HighBandwidthUtilization - Băng thông sử dụng cao
-      # -----------------------------------------------------------------------
-      - alert: HighBandwidthUtilization
-        expr: device_bandwidth_utilization_percent > 90
-        for: 2m
-        labels:
-          severity: warning
-          service: network
-          team: network
-          category: capacity
-        annotations:
-          summary: "Băng thông cao trên {{ $labels.device }}/{{ $labels.interface }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Interface {{ $labels.interface }} trên {{ $labels.device }} 
-            đang sử dụng {{ $value | printf "%.1f" }}% băng thông.
-            Có thể gây nghẽn mạng.
-
-  # ===========================================================================
-  # Nhóm 4: Dịch vụ / Services
-  # ===========================================================================
-  - name: services
-    rules:
-      # -----------------------------------------------------------------------
-      # ServiceDown - Dịch vụ ngừng hoạt động / Service down
-      # -----------------------------------------------------------------------
-      - alert: ServiceDown
-        expr: device_service_up == 0
-        for: 30s
-        labels:
-          severity: critical
-          service: "{{ $labels.service_type }}"
-          team: app
-          category: availability
-        annotations:
-          summary: "Dịch vụ {{ $labels.service_type }} trên {{ $labels.device }} đã DOWN"
-          description: >
-            Dịch vụ {{ $labels.service_type }} trên thiết bị {{ $labels.device }} 
-            đã ngừng hoạt động trong hơn 30 giây. 
-            Cần khởi động lại hoặc kiểm tra logs.
-
-      # -----------------------------------------------------------------------
-      # DNSResolutionFailed - Phân giải DNS thất bại
-      # -----------------------------------------------------------------------
       - alert: DNSResolutionFailed
-        expr: device_dns_resolution_ms > 5000
-        for: 30s
+        expr: probe_success{job="blackbox-dns"} == 0
+        for: 5s
         labels:
           severity: critical
           service: dns
-          team: network
-          category: availability
+          layer: network
         annotations:
-          summary: "Phân giải DNS thất bại trên {{ $labels.device }} cho {{ $labels.query }}"
-          description: >
-            Máy chủ DNS {{ $labels.device }} không thể phân giải {{ $labels.query }}.
-            Thời gian phản hồi: {{ $value | printf "%.0f" }}ms (timeout).
-            Có thể ảnh hưởng đến tất cả dịch vụ phụ thuộc DNS.
+          summary: "Phân giải DNS thất bại trên CoreDNS ({{ $labels.instance }})"
+          description: "Truy vấn DNS A-record api.internal.local tới {{ $labels.instance }} thất bại hoàn toàn."
 
-      # -----------------------------------------------------------------------
-      # DNSSlowResolution - DNS phân giải chậm
-      # -----------------------------------------------------------------------
-      - alert: DNSSlowResolution
-        expr: device_dns_resolution_ms > 100 and device_dns_resolution_ms <= 5000
-        for: 2m
+      - alert: HighDNSLatency
+        expr: probe_duration_seconds{job="blackbox-dns"} > 0.15
+        for: 10s
         labels:
           severity: warning
           service: dns
-          team: network
-          category: performance
+          layer: network
         annotations:
-          summary: "DNS phân giải chậm trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}ms"
-          description: >
-            Máy chủ DNS {{ $labels.device }} phân giải {{ $labels.query }} 
-            mất {{ $value | printf "%.1f" }}ms, cao hơn bình thường.
+          summary: "Độ trễ phân giải DNS cao tại {{ $labels.instance }}"
+          description: "Thời gian truy vấn DNS tới {{ $labels.instance }} đạt {{ $value | printf \"%.3f\" }}s (>150ms)."
 
-      # -----------------------------------------------------------------------
-      # CertificateExpiringSoon - Chứng chỉ sắp hết hạn
-      # -----------------------------------------------------------------------
-      - alert: CertificateExpiringSoon
-        expr: device_certificate_expiry_days < 7
-        for: 1m
+  # 4. Cảnh báo tầng Mạng ICMP (Link Down / Network Partition / Latency)
+  - name: real_icmp_probes
+    rules:
+      - alert: ICMPHostUnreachable
+        expr: probe_success{job="blackbox-icmp"} == 0
+        for: 5s
+        labels:
+          severity: critical
+          service: network
+          layer: network
+        annotations:
+          summary: "Mất kết nối ICMP (Host Unreachable) tới {{ $labels.instance }}"
+          description: "Ping ICMP tới node {{ $labels.instance }} thất bại 100%. Node đã tắt hoặc bị ngắt kết nối mạng (network partition)."
+
+      - alert: HighICMPLatency
+        expr: probe_duration_seconds{job="blackbox-icmp"} > 0.08
+        for: 10s
         labels:
           severity: warning
-          service: security
-          team: infra
-          category: security
+          service: network
+          layer: network
         annotations:
-          summary: "Chứng chỉ {{ $labels.domain }} sắp hết hạn: còn {{ $value }} ngày"
-          description: >
-            Chứng chỉ SSL/TLS cho {{ $labels.domain }} trên {{ $labels.device }} 
-            sẽ hết hạn trong {{ $value }} ngày. 
-            Cần gia hạn ngay để tránh gián đoạn dịch vụ.
+          summary: "Độ trễ mạng ICMP tăng bất thường tới {{ $labels.instance }}: {{ $value | printf \"%.3f\" }}s"
+          description: "Độ trễ ping ICMP tới {{ $labels.instance }} đạt {{ $value | printf \"%.3f\" }}s (>80ms), dấu hiệu nghẽn mạng hoặc suy hao đường truyền (netem/congestion)."
 
-      # -----------------------------------------------------------------------
-      # CertificateExpired - Chứng chỉ đã hết hạn
-      # -----------------------------------------------------------------------
-      - alert: CertificateExpired
-        expr: device_certificate_expiry_days <= 0
-        for: 0s
-        labels:
-          severity: critical
-          service: security
-          team: infra
-          category: security
-        annotations:
-          summary: "Chứng chỉ {{ $labels.domain }} ĐÃ HẾT HẠN!"
-          description: >
-            KHẨN CẤP: Chứng chỉ SSL/TLS cho {{ $labels.domain }} 
-            trên {{ $labels.device }} đã hết hạn.
-            Dịch vụ HTTPS sẽ không hoạt động đúng.
-
-      # -----------------------------------------------------------------------
-      # BGPSessionDown - Phiên BGP bị mất / BGP session down
-      # -----------------------------------------------------------------------
-      - alert: BGPSessionDown
-        expr: device_bgp_session_established == 0
-        for: 30s
-        labels:
-          severity: critical
-          service: routing
-          team: network
-          category: connectivity
-        annotations:
-          summary: "Phiên BGP từ {{ $labels.device }} đến peer {{ $labels.peer }} đã DOWN"
-          description: >
-            Phiên BGP giữa {{ $labels.device }} và peer {{ $labels.peer }} 
-            đã mất kết nối. Có thể ảnh hưởng đến định tuyến và 
-            kết nối giữa các mạng.
-
-      # -----------------------------------------------------------------------
-      # HighErrorRate - Tỷ lệ lỗi cao / High error rate
-      # -----------------------------------------------------------------------
-      - alert: HighErrorRate
-        expr: device_error_rate_percent > 5
-        for: 1m
+  # 5. Cảnh báo Tài nguyên Container thật (cAdvisor)
+  - name: real_container_resources
+    rules:
+      - alert: ContainerHighCPU
+        expr: rate(container_cpu_usage_seconds_total{name=~"web-nginx|app-api|postgres-db|redis-cache|net-gateway|coredns"}[30s]) * 100 > 65
+        for: 10s
         labels:
           severity: warning
-          service: "{{ $labels.service_type }}"
-          team: app
-          category: reliability
+          service: compute
+          layer: container
         annotations:
-          summary: "Tỷ lệ lỗi cao trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            Dịch vụ {{ $labels.service_type }} trên {{ $labels.device }} 
-            có tỷ lệ lỗi {{ $value | printf "%.1f" }}%, vượt ngưỡng 5%.
-            Cần kiểm tra logs và nguyên nhân gốc.
+          summary: "CPU container {{ $labels.name }} tăng cao: {{ $value | printf \"%.1f\" }}%"
+          description: "Container {{ $labels.name }} đang tiêu thụ {{ $value | printf \"%.1f\" }}% CPU (vượt ngưỡng 65%), có thể bị quá tải hoặc tấn công."
 
-      # -----------------------------------------------------------------------
-      # HighErrorRateCritical - Tỷ lệ lỗi cực cao
-      # -----------------------------------------------------------------------
-      - alert: HighErrorRateCritical
-        expr: device_error_rate_percent > 15
-        for: 30s
+      - alert: ContainerHighMemory
+        expr: (container_memory_working_set_bytes{name=~"web-nginx|app-api|postgres-db|redis-cache|net-gateway|coredns"} / container_spec_memory_limit_bytes{name=~"web-nginx|app-api|postgres-db|redis-cache|net-gateway|coredns"}) * 100 > 65
+        for: 10s
         labels:
           severity: critical
-          service: "{{ $labels.service_type }}"
-          team: app
-          category: reliability
+          service: compute
+          layer: container
         annotations:
-          summary: "Tỷ lệ lỗi CỰC CAO trên {{ $labels.device }}: {{ $value | printf \"%.1f\" }}%"
-          description: >
-            KHẨN CẤP: Dịch vụ {{ $labels.service_type }} trên {{ $labels.device }} 
-            có tỷ lệ lỗi {{ $value | printf "%.1f" }}%.
-            Dịch vụ có thể đã ngừng phục vụ đúng cách.
+          summary: "RAM container {{ $labels.name }} chạm ngưỡng nguy hiểm: {{ $value | printf \"%.1f\" }}%"
+          description: "Container {{ $labels.name }} đã dùng {{ $value | printf \"%.1f\" }}% giới hạn RAM, nguy cơ bị Linux OOM Killer chấm dứt tiến trình."
+
+  # 6. Cảnh báo Target Exporter Down
+  - name: exporter_health
+    rules:
+      - alert: ExporterTargetDown
+        expr: up == 0
+        for: 10s
+        labels:
+          severity: critical
+          service: monitoring
+          layer: infrastructure
+        annotations:
+          summary: "Target giám sát {{ $labels.job }} ({{ $labels.instance }}) không phản hồi"
+          description: "Prometheus không thể scrape dữ liệu từ {{ $labels.job }} trên {{ $labels.instance }}."

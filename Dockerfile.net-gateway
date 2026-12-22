@@ -1,0 +1,6 @@
+FROM alpine:3.19
+
+# Cài các công cụ hạ tầng mạng & stress thật: iproute2 (tc netem), stress-ng, iputils (ping), curl
+RUN apk add --no-cache iproute2 stress-ng iputils curl bind-tools
+
+CMD ["sh", "-c", "while true; do sleep 3600; done"]

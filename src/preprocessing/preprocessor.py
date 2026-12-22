@@ -15,8 +15,9 @@ Author: Project B3 Team
 
 import re
 import logging
+import threading
 import warnings
-from typing import List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -40,6 +41,10 @@ except ImportError:
     )
 
 logger = logging.getLogger(__name__)
+
+# Cache model toàn cục theo thread-safe để tránh lỗi meta tensor khi nhiều tab Streamlit truy cập đồng thời
+_ST_MODEL_CACHE: Dict[str, "SentenceTransformer"] = {}
+_ST_MODEL_LOCK = threading.Lock()
 
 
 class AlertPreprocessor:
@@ -308,15 +313,30 @@ class AlertPreprocessor:
     # ------------------------------------------------------------------
 
     def _load_st_model(self) -> "SentenceTransformer":
-        """Lazy-load the SentenceTransformer model.
+        """Lazy-load the SentenceTransformer model safely (thread-safe, no meta tensor).
 
         Returns:
             Loaded SentenceTransformer model instance.
         """
-        if self._st_model is None:
-            logger.info("Loading sentence-transformer model: %s", self.model_name)
-            self._st_model = SentenceTransformer(self.model_name)
-            logger.info("Model loaded successfully.")
+        if self._st_model is not None:
+            return self._st_model
+
+        with _ST_MODEL_LOCK:
+            if self.model_name not in _ST_MODEL_CACHE:
+                logger.info("Loading sentence-transformer model: %s", self.model_name)
+                try:
+                    _ST_MODEL_CACHE[self.model_name] = SentenceTransformer(
+                        self.model_name,
+                        device="cpu",
+                        model_kwargs={"low_cpu_mem_usage": False},
+                    )
+                except TypeError:
+                    _ST_MODEL_CACHE[self.model_name] = SentenceTransformer(
+                        self.model_name,
+                        device="cpu",
+                    )
+                logger.info("Model loaded successfully.")
+            self._st_model = _ST_MODEL_CACHE[self.model_name]
         return self._st_model
 
     def compute_embeddings(

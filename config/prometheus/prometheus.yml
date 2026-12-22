@@ -1,149 +1,111 @@
 # =============================================================================
-# Prometheus Configuration - Cấu hình Prometheus
-# Project B3 - Alert Clustering and Prioritization
+# Prometheus Configuration — Real Infrastructure Monitoring (Đề tài B3)
 # =============================================================================
-# Cấu hình thu thập metrics từ tất cả các thiết bị mạng mô phỏng,
-# node exporter, cAdvisor, và các mục tiêu giám sát khác.
-# =============================================================================
-
 global:
-  scrape_interval: 15s          # Chu kỳ thu thập metrics / Scrape interval
-  evaluation_interval: 15s      # Chu kỳ đánh giá rules / Rule evaluation interval
-  scrape_timeout: 10s           # Timeout cho mỗi lần scrape
-
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  scrape_timeout: 4s
   external_labels:
-    cluster: "aiops-lab"
+    cluster: "aiops-real-lab"
     project: "alert-clustering-b3"
 
-# =============================================================================
-# Tham chiếu file Alert Rules
-# =============================================================================
 rule_files:
   - "/etc/prometheus/alert_rules.yml"
 
-# =============================================================================
-# Cấu hình Alertmanager
-# =============================================================================
 alerting:
   alertmanagers:
     - static_configs:
         - targets:
             - "alertmanager:9093"
-      timeout: 10s
 
-# =============================================================================
-# Cấu hình Scrape - Thu thập metrics từ các nguồn
-# =============================================================================
 scrape_configs:
-
-  # ---------------------------------------------------------------------------
-  # Prometheus tự giám sát chính nó / Prometheus self-monitoring
-  # ---------------------------------------------------------------------------
+  # 1. Prometheus & Exporters
   - job_name: "prometheus"
     static_configs:
       - targets: ["localhost:9090"]
-        labels:
-          service: "prometheus"
-          team: "infra"
 
-  # ---------------------------------------------------------------------------
-  # Node Exporter - Metrics hệ thống host
-  # ---------------------------------------------------------------------------
   - job_name: "node-exporter"
     static_configs:
       - targets: ["node-exporter:9100"]
-        labels:
-          service: "node-exporter"
-          team: "infra"
-          environment: "lab"
 
-  # ---------------------------------------------------------------------------
-  # cAdvisor - Metrics container Docker
-  # ---------------------------------------------------------------------------
   - job_name: "cadvisor"
     static_configs:
       - targets: ["cadvisor:8080"]
-        labels:
-          service: "cadvisor"
-          team: "infra"
-          environment: "lab"
 
-  # ---------------------------------------------------------------------------
-  # Alert Collector - Bộ thu thập cảnh báo
-  # ---------------------------------------------------------------------------
-  - job_name: "alert-collector"
+  # 2. Blackbox HTTP Probes (Web Nginx & Backend API & Proxy Chain)
+  - job_name: "blackbox-http"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
     static_configs:
-      - targets: ["alert-collector:5000"]
-        labels:
-          service: "alert-collector"
-          team: "aiops"
-    metrics_path: "/health"
+      - targets:
+          - http://web-nginx:80/health
+          - http://web-nginx:80/api/health
+          - http://web-nginx:80/api/db-check
+          - http://web-nginx:80/api/dns-check
+          - http://app-api:8000/health
+          - http://app-api:8000/db-check
+          - http://app-api:8000/dns-check
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
 
-  # ---------------------------------------------------------------------------
-  # Network Devices - Thiết bị mạng mô phỏng
-  # ---------------------------------------------------------------------------
-
-  # Router 01
-  - job_name: "router-01"
+  # 3. Blackbox TCP Probes (PostgreSQL, Redis, Nginx, API)
+  - job_name: "blackbox-tcp"
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
     static_configs:
-      - targets: ["router-01:9101"]
-        labels:
-          device: "router-01"
-          device_type: "router"
-          service: "network"
-          team: "network"
-          location: "dc-01"
-    metrics_path: "/metrics"
-    scrape_interval: 10s
+      - targets:
+          - postgres-db:5432
+          - redis-cache:6379
+          - web-nginx:80
+          - app-api:8000
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
 
-  # Switch 01
-  - job_name: "switch-01"
+  # 4. Blackbox DNS Probe (CoreDNS thật)
+  - job_name: "blackbox-dns"
+    metrics_path: /probe
+    params:
+      module: [dns_internal]
     static_configs:
-      - targets: ["switch-01:9102"]
-        labels:
-          device: "switch-01"
-          device_type: "switch"
-          service: "network"
-          team: "network"
-          location: "dc-01"
-    metrics_path: "/metrics"
-    scrape_interval: 10s
+      - targets:
+          - 172.28.1.15:53
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
 
-  # Server 01 (Web Server)
-  - job_name: "server-01"
+  # 5. Blackbox ICMP Probes (Ping thật tới từng node trong hạ tầng)
+  - job_name: "blackbox-icmp"
+    metrics_path: /probe
+    params:
+      module: [icmp_ping]
     static_configs:
-      - targets: ["server-01:9103"]
-        labels:
-          device: "server-01"
-          device_type: "server"
-          service: "web"
-          team: "app"
-          location: "dc-01"
-    metrics_path: "/metrics"
-    scrape_interval: 10s
-
-  # Server 02 (Database Server)
-  - job_name: "server-02"
-    static_configs:
-      - targets: ["server-02:9104"]
-        labels:
-          device: "server-02"
-          device_type: "server"
-          service: "database"
-          team: "app"
-          location: "dc-01"
-    metrics_path: "/metrics"
-    scrape_interval: 10s
-
-  # DNS 01
-  - job_name: "dns-01"
-    static_configs:
-      - targets: ["dns-01:9105"]
-        labels:
-          device: "dns-01"
-          device_type: "dns"
-          service: "dns"
-          team: "network"
-          location: "dc-01"
-    metrics_path: "/metrics"
-    scrape_interval: 10s
+      - targets:
+          - 172.28.1.10
+          - 172.28.1.11
+          - 172.28.1.12
+          - 172.28.1.13
+          - 172.28.1.14
+          - 172.28.1.15
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

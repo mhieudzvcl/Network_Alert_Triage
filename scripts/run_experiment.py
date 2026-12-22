@@ -80,7 +80,61 @@ def parse_arguments() -> argparse.Namespace:
         default="results",
         help="Thư mục xuất báo cáo (mặc định: results)",
     )
+    parser.add_argument(
+        "--input-file",
+        type=str,
+        default=None,
+        help="Đọc cảnh báo thật từ file JSON/CSV (ví dụ: results/live_alerts.json) thay vì bộ sinh dữ liệu",
+    )
+    parser.add_argument(
+        "--ground-truth-file",
+        type=str,
+        default="results/live_ground_truth.json",
+        help="File ghi nhận mốc gieo sự cố thật (mặc định: results/live_ground_truth.json)",
+    )
     return parser.parse_args()
+
+
+def load_real_alerts_with_gt(input_path: Path, gt_path: Path) -> pd.DataFrame:
+    """Nạp cảnh báo thật từ Alertmanager webhook và gán nhãn Ground Truth theo mốc gieo lỗi thật."""
+    import json
+
+    if not input_path.exists():
+        raise FileNotFoundError(f"Không tìm thấy file cảnh báo thật: {input_path}")
+
+    if input_path.suffix.lower() == ".json":
+        raw = json.loads(input_path.read_text(encoding="utf-8"))
+        df = pd.DataFrame(raw["alerts"] if isinstance(raw, dict) and "alerts" in raw else raw)
+    else:
+        df = pd.read_csv(input_path)
+
+    if df.empty:
+        raise ValueError(f"File {input_path} không có cảnh báo nào.")
+
+    # Gán nhãn ground_truth_incident_id dựa trên mốc thời gian gieo sự cố thật
+    if "ground_truth_incident_id" not in df.columns and gt_path.exists():
+        gt_events = json.loads(gt_path.read_text(encoding="utf-8"))
+        ts_series = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
+        gt_ids = []
+        is_roots = []
+        for idx, ts in enumerate(ts_series):
+            matched_id = "noise"
+            matched_root = False
+            inst = str(df.iloc[idx].get("instance", ""))
+            for ev in gt_events:
+                t_start = pd.to_datetime(ev["started_at"], utc=True) - pd.Timedelta(seconds=10)
+                t_end = pd.to_datetime(ev["ended_at"], utc=True) + pd.Timedelta(seconds=25)
+                if pd.notna(ts) and t_start <= ts <= t_end:
+                    matched_id = ev["incident_id"]
+                    if ev.get("root_device", "") in inst:
+                        matched_root = True
+                    break
+            gt_ids.append(matched_id)
+            is_roots.append(matched_root)
+        df["ground_truth_incident_id"] = gt_ids
+        df["is_root_cause"] = is_roots
+
+    return df
 
 
 def plot_comparison_chart(report: dict, output_path: Path) -> None:
@@ -152,14 +206,18 @@ def main() -> None:
     print(f"• Thư mục kết quả:   {output_dir}")
     print("-" * 70)
 
-    # 1. Sinh dữ liệu kiểm thử
-    generator = AlertGenerator(seed=42, noise_ratio=args.noise_ratio)
-    if args.scenario.upper() == "ALL":
-        print("[1/3] Đang sinh luồng cảnh báo Benchmark toàn diện...")
-        alerts_df = generator.generate_full_benchmark()
+    # 1. Nạp cảnh báo thật từ Lab Docker HOẶC sinh dữ liệu kiểm thử
+    if args.input_file:
+        print(f"[1/3] Đang nạp cảnh báo THẬT từ hạ tầng lab: {args.input_file} ...")
+        alerts_df = load_real_alerts_with_gt(Path(args.input_file), Path(args.ground_truth_file))
     else:
-        print(f"[1/3] Đang sinh cảnh báo cho kịch bản '{args.scenario}'...")
-        alerts_df = generator.generate_single_scenario(args.scenario)
+        generator = AlertGenerator(seed=42, noise_ratio=args.noise_ratio)
+        if args.scenario.upper() == "ALL":
+            print("[1/3] Đang sinh luồng cảnh báo Benchmark toàn diện...")
+            alerts_df = generator.generate_full_benchmark()
+        else:
+            print(f"[1/3] Đang sinh cảnh báo cho kịch bản '{args.scenario}'...")
+            alerts_df = generator.generate_single_scenario(args.scenario)
 
     print(f"-> Tổng số cảnh báo cần xử lý: {len(alerts_df)}")
 
