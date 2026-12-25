@@ -151,7 +151,7 @@ def inject_one(scenario: str, duration: int, auto_restore: bool = True) -> None:
 
     started_at = datetime.now(timezone.utc).isoformat()
     _run(info["inject_cmd"])
-    print(f"    Đang giữ sự cố trong {duration}s để Prometheus + Alertmanager phát hiện và bắn cảnh báo thật...")
+    print(f"    Đang giữ sự cố trong {duration}s để Prometheus + Alertmanager phát hiện và gửi cảnh báo thật...")
     time.sleep(duration)
     ended_at = datetime.now(timezone.utc).isoformat()
 
