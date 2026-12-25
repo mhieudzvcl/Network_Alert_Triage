@@ -7,7 +7,7 @@ KHÔNG sinh dữ liệu giả lập bằng script Python!
 Script này thực thi lệnh hệ thống thật (`docker stop`, `docker network disconnect`,
 `tc qdisc netem`, `stress-ng`) lên các container dịch vụ thật (PostgreSQL, CoreDNS,
 Redis, Nginx, app-api, net-gateway), để Prometheus & Alertmanager tự phát hiện và
-bắn cảnh báo thật về `results/live_alerts.json`.
+gửi cảnh báo thật về `results/live_alerts.json`.
 
 Đồng thời ghi lại mốc thời gian gieo lỗi thật vào `results/live_ground_truth.json`
 để tính toán Ground Truth khách quan (Incident Recall, ARI, NMI).
