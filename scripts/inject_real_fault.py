@@ -79,7 +79,7 @@ REAL_FAULTS: Dict[str, Dict[str, Any]] = {
         "title": "Gateway CPU Saturation (stress-ng)",
         "root_device": "net-gateway",
         "description": "Chạy stress-ng đốt 100% CPU thật trong container net-gateway -> cAdvisor kích hoạt ContainerHighCPU",
-        "inject_cmd": ["docker", "exec", "-d", "net-gateway", "stress-ng", "--cpu", "2", "--timeout", "45s"],
+        "inject_cmd": ["docker", "exec", "-d", "net-gateway", "stress-ng", "--cpu", "1", "--cpu-load", "100", "--timeout", "45s"],
         "restore_cmd": ["docker", "exec", "net-gateway", "pkill", "-f", "stress-ng"],
     },
     "memory_stress": {

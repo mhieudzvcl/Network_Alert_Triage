@@ -172,21 +172,20 @@ services:
 
   # cAdvisor — Metric thật (CPU, RAM, Network) của tất cả container Docker
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.47.2
+    image: ghcr.io/google/cadvisor:v0.60.2
     container_name: cadvisor
+    cgroup: host
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
-      - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
     privileged: true
     networks:
       monitoring-net:
         ipv4_address: 172.28.0.13
-
   # Prometheus — Thu thập metric thật & đánh giá PromQL Alert Rules mỗi 5s
   prometheus:
     image: prom/prometheus:v2.48.0

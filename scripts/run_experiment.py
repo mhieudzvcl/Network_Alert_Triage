@@ -65,14 +65,14 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--alpha",
         type=float,
-        default=0.40,
-        help="Trọng số khoảng cách ngữ nghĩa (mặc định: 0.40)",
+        default=None,
+        help="Trọng số ngữ nghĩa (mặc định: cấu hình tối ưu đã xác nhận)",
     )
     parser.add_argument(
         "--tau",
         type=float,
         default=None,
-        help="Hằng số suy giảm thời gian tau (giây); bỏ trống để tự thích nghi theo dải thời gian dữ liệu",
+        help="Hằng số suy giảm thời gian tau (giây); bỏ trống để dùng cấu hình tối ưu",
     )
     parser.add_argument(
         "--noise-ratio",
@@ -98,6 +98,7 @@ def parse_arguments() -> argparse.Namespace:
         default="results/live_ground_truth.json",
         help="File ghi nhận mốc gieo sự cố thật (mặc định: results/live_ground_truth.json)",
     )
+    parser.add_argument("--no-llm", action="store_true", help="Evaluate clustering without calling any LLM")
     return parser.parse_args()
 
 
@@ -207,8 +208,7 @@ def main() -> None:
     print("=" * 70)
     print(f"• Kịch bản kiểm thử: {args.scenario}")
     print(f"• LLM Provider:      {args.llm_provider} ({args.llm_model})")
-    print(f"• Trọng số Alpha:    {args.alpha}")
-    print(f"• Thời gian Tau (s): {args.tau if args.tau is not None else 'Auto-Adaptive [30s..300s]'}")
+    print("• Clustering: frozen optimized configuration (explicit flags override)")
     print(f"• Tỷ lệ Nhiễu:       {args.noise_ratio}")
     print(f"• Thư mục kết quả:   {output_dir}")
     print("-" * 70)
@@ -230,15 +230,24 @@ def main() -> None:
 
     # 2. Khởi tạo Pipeline & Thực thi thực nghiệm
     print("[2/3] Khởi chạy Pipeline AIOps và đánh giá đối chứng 3 hệ thống...")
-    config = PipelineConfig(
-        alpha=args.alpha,
-        tau_seconds=args.tau,
+    overrides = {}
+    if args.alpha is not None:
+        overrides["alpha"] = args.alpha
+    if args.tau is not None:
+        overrides["tau_seconds"] = args.tau
+    config = PipelineConfig.from_optimized(
+        **overrides,
         llm_provider=args.llm_provider,
         llm_model=args.llm_model,
+        enable_llm=not args.no_llm,
         output_dir=str(output_dir),
     )
+    print("Clustering config:", config.clustering_config())
     pipeline = AlertPipeline(config)
     report = pipeline.run_full_comparison(alerts_df)
+    if args.input_file:
+        import hashlib
+        report["input_file_sha256"] = hashlib.sha256(Path(args.input_file).read_bytes()).hexdigest()
 
     # 3. Xuất kết quả
     print("[3/3] Xuất báo cáo, bảng Markdown và biểu đồ...")

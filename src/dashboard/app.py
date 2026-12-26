@@ -10,6 +10,8 @@ Gom nhóm, Xếp ưu tiên và Tóm tắt Cảnh báo Mạng bằng Hybrid Clust
 from __future__ import annotations
 
 import html
+import os
+import hashlib
 import json
 import logging
 import sys
@@ -45,7 +47,9 @@ st.set_page_config(
 
 logging.basicConfig(level=logging.INFO)
 
-RESULTS_DIR = _PROJECT_ROOT / "results"
+DEFAULT_RESULTS_DIR = _PROJECT_ROOT / "results"
+RESULTS_DIR = Path(os.environ.get("B3_RESULTS_DIR", str(DEFAULT_RESULTS_DIR))).resolve()
+REPORT_DIR = Path(os.environ.get("B3_REPORT_DIR", str(RESULTS_DIR))).resolve()
 
 # -----------------------------------------------------------------------------
 # Custom CSS — Giao diện NOC Dark Glassmorphism
@@ -720,7 +724,7 @@ st.sidebar.markdown(
 )
 st.sidebar.divider()
 
-saved_report_path = RESULTS_DIR / "full_experiment_report.json"
+saved_report_path = REPORT_DIR / "full_experiment_report.json"
 live_alerts_path = RESULTS_DIR / "live_alerts.json"
 mode_options = ["⚡ Chạy Trực Tiếp (Live Benchmark)"]
 if live_alerts_path.exists():
@@ -732,7 +736,7 @@ run_mode = st.sidebar.radio(
     "Chế độ hiển thị:",
     options=mode_options,
     index=0,
-    help="Mặc định hiển thị ngay kết quả LLM thật (Groq) trên 56 cảnh báo Docker Lab để demo tức thì.",
+    help="Xem báo cáo đã lưu hoặc chạy phân tích trên dữ liệu được chọn.",
 )
 
 available_scenarios = ["ALL_BENCHMARK"] + get_all_scenario_names()
@@ -743,23 +747,11 @@ selected_scenario = st.sidebar.selectbox(
     disabled=(not run_mode.startswith("⚡")),
 )
 
-st.sidebar.markdown("##### ⚙️ Siêu tham số phân cụm")
-alpha = st.sidebar.slider(
-    "Trọng số ngữ nghĩa (α):",
-    min_value=0.0,
-    max_value=1.0,
-    value=0.40,
-    step=0.05,
-    help="D = α·D_semantic + (1-α)·D_time (tối ưu thực nghiệm: 0.40)",
-    disabled=(run_mode.startswith("📂")),
-)
-min_cluster_size = st.sidebar.number_input(
-    "Kích thước cụm tối thiểu:",
-    min_value=2,
-    max_value=10,
-    value=4,
-    disabled=(run_mode.startswith("📂")),
-)
+st.sidebar.markdown("##### ⚙️ Cấu hình phân cụm đã xác nhận")
+optimized = PipelineConfig.from_optimized()
+alpha = optimized.alpha
+st.sidebar.json(optimized.clustering_config())
+st.sidebar.caption(f"Dữ liệu: {RESULTS_DIR.name}")
 
 st.sidebar.markdown("##### 🤖 Backend LLM")
 llm_choice = st.sidebar.selectbox(
@@ -769,6 +761,14 @@ llm_choice = st.sidebar.selectbox(
     disabled=(run_mode.startswith("📂")),
 )
 
+model_defaults = {
+    "mock": "mock", "groq": "openai/gpt-oss-120b",
+    "gemini": "gemini-3.8-flash", "openai": "gpt-4o-mini", "ollama": "llama3"
+}
+llm_model = st.sidebar.text_input(
+    "LLM model:", value=model_defaults[llm_choice],
+    key=f"b3_model_{llm_choice}", disabled=run_mode.startswith("📂")
+)
 api_key = ""
 if llm_choice in ["gemini", "groq", "openai"] and not run_mode.startswith("📂"):
     api_key = st.sidebar.text_input(
@@ -789,12 +789,24 @@ st.sidebar.caption("Nhóm thực hiện: Huỳnh Minh Hiếu (23520477) · Đỗ
 # -----------------------------------------------------------------------------
 # Nạp / Chạy Dữ Liệu (An toàn đa tab, không lỗi meta tensor)
 # -----------------------------------------------------------------------------
-state_key = f"{run_mode}|{selected_scenario}|{alpha:.2f}|{min_cluster_size}|{llm_choice}"
+def _mtime(path):
+    return path.stat().st_mtime_ns if path.exists() else 0
+
+state_key = (
+    f"{run_mode}|{selected_scenario}|{optimized.clustering_config()}|"
+    f"{llm_choice}|{llm_model}|{RESULTS_DIR}|{REPORT_DIR}|"
+    f"{_mtime(live_alerts_path)}|{_mtime(saved_report_path)}"
+)
+if (not run_mode.startswith("📂") and llm_choice != "mock"
+        and st.session_state.get("state_key") != state_key and not run_button):
+    st.info("Bấm Chạy / Làm mới Phân Tích để gọi LLM thật. API có thể phát sinh chi phí.")
+    st.stop()
+
 
 def _load_live_alerts_df() -> pd.DataFrame:
     """Nạp cảnh báo thật từ results/live_alerts.json kèm gán Ground Truth theo mốc gieo lỗi thật."""
     raw_live = load_json_if_exists(str(live_alerts_path)) or []
-    df_live = pd.DataFrame(raw_live)
+    df_live = pd.DataFrame(raw_live["alerts"] if isinstance(raw_live, dict) else raw_live)
     if df_live.empty:
         return df_live
     gt_path = RESULTS_DIR / "live_ground_truth.json"
@@ -826,10 +838,9 @@ if run_mode.startswith("🔴"):
         st.error("Chưa có cảnh báo thật trong results/live_alerts.json! Hãy chạy docker compose up -d và scripts/inject_real_fault.py.")
         st.stop()
     if st.session_state.get("state_key") != state_key or run_button:
-        config = PipelineConfig(
-            alpha=alpha,
-            min_cluster_size=min(int(min_cluster_size), max(2, len(alerts_df) // 2)),
+        config = PipelineConfig.from_optimized(
             llm_provider=llm_choice,
+            llm_model=llm_model,
             llm_api_key=api_key or None,
             enable_llm=True,
         )
@@ -847,27 +858,31 @@ if run_mode.startswith("🔴"):
 elif run_mode.startswith("📂"):
     saved = load_json_if_exists(str(saved_report_path))
     live_df_candidate = _load_live_alerts_df() if live_alerts_path.exists() else pd.DataFrame()
-    if saved is not None and not live_df_candidate.empty and saved.get("total_alerts") == len(live_df_candidate):
-        alerts_df = live_df_candidate
-    else:
-        alerts_df = get_sample_benchmark_data("ALL_BENCHMARK")
+    if saved is None or live_df_candidate.empty or saved.get("total_alerts") != len(live_df_candidate):
+        st.error("Báo cáo không khớp tập cảnh báo. Kiểm tra B3_RESULTS_DIR và B3_REPORT_DIR.")
+        st.stop()
+    digest = saved.get("input_file_sha256")
+    if digest and hashlib.sha256(live_alerts_path.read_bytes()).hexdigest() != digest:
+        st.error("Nội dung tập cảnh báo không khớp dữ liệu dùng trong báo cáo.")
+        st.stop()
+    if not digest:
+        st.warning("Báo cáo cũ chưa có mã hash dữ liệu; chỉ xác minh được số dòng.")
+    alerts_df = live_df_candidate
     if st.session_state.get("state_key") != state_key or run_button:
         if saved is not None:
             st.session_state["experiment_results"] = saved
             st.session_state["alerts_df"] = alerts_df
-            # Tính nhanh tọa độ PCA bằng TF-IDF nhẹ để vẽ Tab 2 ngay lập tức
-            prep = AlertPipeline(PipelineConfig(alpha=0.40, llm_provider="mock")).preprocessor
-            prep.use_sentence_transformer = False
+            # Recompute PCA from the proposed model, without calling LLM.
+            prep = AlertPipeline(PipelineConfig.from_optimized(llm_provider="mock", enable_llm=False)).preprocessor
             prep.preprocess(alerts_df)
             st.session_state["embeddings_2d"] = project_embeddings_2d(prep.compute_embeddings(prep.texts))
             st.session_state["state_key"] = state_key
 else:
     alerts_df = get_sample_benchmark_data(selected_scenario)
     if st.session_state.get("state_key") != state_key or run_button:
-        config = PipelineConfig(
-            alpha=alpha,
-            min_cluster_size=int(min_cluster_size),
+        config = PipelineConfig.from_optimized(
             llm_provider=llm_choice,
+            llm_model=llm_model,
             llm_api_key=api_key or None,
             enable_llm=True,
         )
@@ -898,8 +913,9 @@ if run_mode.startswith("🔴"):
     mode_tag = f"REAL DOCKER LAB · Prometheus & Alertmanager · {llm_choice.upper()}{tau_suffix}"
     input_foot = "Cảnh báo THẬT từ Prometheus/Alertmanager"
 elif run_mode.startswith("📂"):
-    mode_tag = f"DỮ LIỆU LAB THẬT · GROQ LLM (ĐÃ LƯU){tau_suffix}"
-    input_foot = "56 cảnh báo thật từ Prometheus/Alertmanager"
+    requested = proposed_res.get("llm_requested", "không rõ")
+    mode_tag = f"DỮ LIỆU LAB THẬT · {requested.upper()} (ĐÃ LƯU){tau_suffix}"
+    input_foot = f"{report.get('total_alerts', len(df))} cảnh báo thật từ Prometheus/Alertmanager"
 else:
     mode_tag = f"Live · {llm_choice.upper()} · α={alpha:.2f}{tau_suffix}"
     input_foot = "Luồng sự cố + 15% nhiễu nền"
@@ -1278,7 +1294,7 @@ with tab4:
         st.dataframe(comp_df, width="stretch", hide_index=True)
 
     # --- Section 2: Stability 5 Runs & Ablation Study ---
-    stability_data = load_json_if_exists(str(RESULTS_DIR / "stability_report.json"))
+    stability_data = load_json_if_exists(str(DEFAULT_RESULTS_DIR / "stability_report.json"))
     if stability_data and "results" in stability_data:
         st.markdown(
             f'<div class="sec-title">🔁 2. Thực Nghiệm Độ Ổn Định ({stability_data.get("n_runs", 5)} Lần Lặp Độc Lập · Mean ± Std) & Ablation Study</div>',
@@ -1297,7 +1313,7 @@ with tab4:
         st.dataframe(pd.DataFrame(s_rows), width="stretch", hide_index=True)
 
     # --- Section 3: Fine-Tuning QLoRA Real Results ---
-    ft_data = load_json_if_exists(str(RESULTS_DIR / "finetune_comparison.json"))
+    ft_data = load_json_if_exists(str(DEFAULT_RESULTS_DIR / "finetune_comparison.json"))
     if ft_data and "base_model" in ft_data and "finetuned_model" in ft_data:
         st.markdown('<div class="sec-title">🧬 3. Kết Quả Fine-Tuning LLM Thực Tế (Qwen2.5-3B QLoRA 4-bit trên Colab T4)</div>', unsafe_allow_html=True)
         b_m = ft_data["base_model"]

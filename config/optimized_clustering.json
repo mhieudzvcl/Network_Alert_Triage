@@ -1,0 +1,10 @@
+{
+  "alpha": 0.15,
+  "tau_seconds": 60.0,
+  "min_cluster_size": 2,
+  "min_samples": 1,
+  "noise_reassign_threshold": 0.25,
+  "gap_seconds": 30,
+  "max_span_seconds": 45,
+  "max_distance": 0.35
+}

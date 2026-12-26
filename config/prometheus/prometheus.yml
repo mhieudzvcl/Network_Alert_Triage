@@ -31,6 +31,33 @@ scrape_configs:
   - job_name: "cadvisor"
     static_configs:
       - targets: ["cadvisor:8080"]
+    # BEGIN LOCAL LABELS
+    metric_relabel_configs:
+      - source_labels: [id]
+        regex: "/docker/577fcf5c71a3466d5d4ddfdeb5535bc4a95458979b4fe96ae8446b5ce9c6aa79"
+        target_label: name
+        replacement: "web-nginx"
+      - source_labels: [id]
+        regex: "/docker/d3671cca0006fdf1086dbba3be578d482c65d8fded1e7c20019ccb3bc3005975"
+        target_label: name
+        replacement: "app-api"
+      - source_labels: [id]
+        regex: "/docker/558da873825be3a793871a3ce99272fbd699d0c4c12a6b1f3f2a93bbbcf8df37"
+        target_label: name
+        replacement: "postgres-db"
+      - source_labels: [id]
+        regex: "/docker/028bfbbf95ed8e86fa2b6bd71da5f511709290d412beb314fd1723649cd88b38"
+        target_label: name
+        replacement: "redis-cache"
+      - source_labels: [id]
+        regex: "/docker/e4adfcd211bc3350b7fba8f8b5836ef9fb2096437c0707836202adb18443a515"
+        target_label: name
+        replacement: "net-gateway"
+      - source_labels: [id]
+        regex: "/docker/99588786eaea6aa8c9e4139406471de622efe4592524091bb7fd6c1afbf474cf"
+        target_label: name
+        replacement: "coredns"
+    # END LOCAL LABELS
 
   # 2. Blackbox HTTP Probes (Web Nginx & Backend API & Proxy Chain)
   - job_name: "blackbox-http"

@@ -579,6 +579,82 @@ def _rule_based_analysis(alerts: List[Dict[str, Any]], cluster_id: str) -> Incid
 # LLM Client - Client chính
 # =============================================================================
 
+_GROQ_INCIDENT_RESPONSE_FORMAT = {'type': 'json_schema',
+ 'json_schema': {'name': 'incident_analysis',
+                 'strict': True,
+                 'schema': {'type': 'object',
+                            'properties': {'reasoning': {'type': 'object',
+                                                         'properties': {'timeline_analysis': {'type': 'string',
+                                                                                              'description': 'Brief '
+                                                                                                             'chronology '
+                                                                                                             'of '
+                                                                                                             'the '
+                                                                                                             'observed '
+                                                                                                             'alerts'},
+                                                                        'root_cause_analysis': {'type': 'string',
+                                                                                                'description': 'Brief '
+                                                                                                               'evidence '
+                                                                                                               'supporting '
+                                                                                                               'the '
+                                                                                                               'probable '
+                                                                                                               'cause'},
+                                                                        'impact_analysis': {'type': 'string',
+                                                                                            'description': 'Brief '
+                                                                                                           'explanation '
+                                                                                                           'of '
+                                                                                                           'the '
+                                                                                                           'observed '
+                                                                                                           'impact'}},
+                                                         'required': ['timeline_analysis',
+                                                                      'root_cause_analysis',
+                                                                      'impact_analysis'],
+                                                         'additionalProperties': False},
+                                           'root_cause': {'type': 'string',
+                                                          'description': 'Nonempty probable root '
+                                                                         'cause; state uncertainty '
+                                                                         'if evidence is '
+                                                                         'insufficient'},
+                                           'priority': {'type': 'string',
+                                                        'enum': ['P1', 'P2', 'P3', 'P4']},
+                                           'priority_justification': {'type': 'string',
+                                                                      'description': 'Justification '
+                                                                                     'based on the '
+                                                                                     'provided '
+                                                                                     'alerts'},
+                                           'impact_summary': {'type': 'string'},
+                                           'affected_services': {'type': 'array',
+                                                                 'items': {'type': 'string'}},
+                                           'incident_summary': {'type': 'string',
+                                                                'description': 'Nonempty concise '
+                                                                               'NOC handoff '
+                                                                               'summary'},
+                                           'remediation_steps': {'type': 'array',
+                                                                 'items': {'type': 'string'},
+                                                                 'description': 'At least one '
+                                                                                'concrete, safe, '
+                                                                                'actionable '
+                                                                                'validation or '
+                                                                                'remediation step'},
+                                           'confidence_score': {'type': 'number'},
+                                           'escalation_needed': {'type': 'boolean'},
+                                           'escalation_reason': {'type': 'string'},
+                                           'additional_data_needed': {'type': 'array',
+                                                                      'items': {'type': 'string'}}},
+                            'required': ['reasoning',
+                                         'root_cause',
+                                         'priority',
+                                         'priority_justification',
+                                         'impact_summary',
+                                         'affected_services',
+                                         'incident_summary',
+                                         'remediation_steps',
+                                         'confidence_score',
+                                         'escalation_needed',
+                                         'escalation_reason',
+                                         'additional_data_needed'],
+                            'additionalProperties': False}}}
+
+
 class LLMClient:
     """
     Client tích hợp LLM đa backend cho phân tích cảnh báo AIOps.
@@ -756,7 +832,7 @@ class LLMClient:
     # Core LLM call with retry / Gọi LLM cốt lõi có retry
     # ------------------------------------------------------------------
 
-    def _call_llm(self, system_prompt: str, user_prompt: str) -> Tuple[str, TokenUsage]:
+    def _call_llm(self, system_prompt: str, user_prompt: str, response_format: Optional[Dict[str, Any]] = None) -> Tuple[str, TokenUsage]:
         """
         Gọi LLM API với retry logic và exponential backoff.
         Call the LLM API with retry logic and exponential backoff.
@@ -786,7 +862,11 @@ class LLMClient:
                     self._model,
                 )
 
-                response_text, usage = self._dispatch_call(system_prompt, user_prompt)
+                response_text, usage = (
+                    self._dispatch_call(system_prompt, user_prompt, response_format=response_format)
+                    if response_format is not None
+                    else self._dispatch_call(system_prompt, user_prompt)
+                )
 
                 # Track usage / Theo dõi sử dụng
                 with self._usage_lock:
@@ -831,7 +911,7 @@ class LLMClient:
             f"LLM call failed after {self._max_retries} retries: {last_exception}"
         )
 
-    def _dispatch_call(self, system_prompt: str, user_prompt: str) -> Tuple[str, TokenUsage]:
+    def _dispatch_call(self, system_prompt: str, user_prompt: str, response_format: Optional[Dict[str, Any]] = None) -> Tuple[str, TokenUsage]:
         """
         Điều phối cuộc gọi đến backend tương ứng.
         Dispatch the call to the appropriate backend.
@@ -839,7 +919,11 @@ class LLMClient:
         if self._provider == "gemini":
             return self._call_gemini(system_prompt, user_prompt)
         elif self._provider in ("openai", "groq"):
-            return self._call_openai(system_prompt, user_prompt)
+            return (
+                self._call_openai(system_prompt, user_prompt, response_format=response_format)
+                if response_format is not None
+                else self._call_openai(system_prompt, user_prompt)
+            )
         elif self._provider == "ollama":
             return self._call_ollama(system_prompt, user_prompt)
         else:
@@ -924,7 +1008,7 @@ class LLMClient:
     # OpenAI backend
     # ------------------------------------------------------------------
 
-    def _call_openai(self, system_prompt: str, user_prompt: str) -> Tuple[str, TokenUsage]:
+    def _call_openai(self, system_prompt: str, user_prompt: str, response_format: Optional[Dict[str, Any]] = None) -> Tuple[str, TokenUsage]:
         """
         Gọi OpenAI Chat Completions API.
         Call the OpenAI Chat Completions API.
@@ -944,6 +1028,9 @@ class LLMClient:
             "temperature": self._temperature,
             "max_tokens": self._max_tokens,
         }
+
+        if response_format is not None:
+            payload["response_format"] = response_format
 
         request_body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
@@ -975,6 +1062,9 @@ class LLMClient:
                 f"OpenAI returned no choices: {json.dumps(response_data)[:500]}"
             )
 
+        finish_reason = choices[0].get("finish_reason")
+        if finish_reason not in (None, "stop"):
+            logger.warning("LLM response ended with finish_reason=%s", finish_reason)
         response_text = choices[0].get("message", {}).get("content", "")
 
         # Token usage / Sử dụng token
@@ -1128,7 +1218,15 @@ class LLMClient:
         )
 
         try:
-            response_text, usage = self._call_llm(SYSTEM_PROMPT, user_prompt)
+            if is_groq and self._model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
+                response_text, usage = self._call_llm(
+                    SYSTEM_PROMPT,
+                    user_prompt + "\nReturn all required fields. Provide a concise nonempty root cause, "
+                    "incident summary and at least one safe remediation or validation action.",
+                    response_format=_GROQ_INCIDENT_RESPONSE_FORMAT,
+                )
+            else:
+                response_text, usage = self._call_llm(SYSTEM_PROMPT, user_prompt)
             return _parse_incident_analysis(
                 raw_text=response_text,
                 cluster_id=cluster_id,

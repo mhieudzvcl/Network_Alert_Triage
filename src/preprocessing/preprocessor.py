@@ -295,6 +295,7 @@ class AlertPreprocessor:
                 )
             self._timestamps = (
                 result["parsed_timestamp"]
+                .astype("datetime64[ns, UTC]")
                 .astype(np.int64)
                 .values
                 .astype(np.float64)

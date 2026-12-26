@@ -26,6 +26,7 @@ import pandas as pd
 
 from src.clustering.baseline_clustering import RuleBasedClustering, TFIDFClustering
 from src.clustering.temporal_clustering import TemporalClustering
+from src.clustering.incident_refinement import refine_incidents
 from src.evaluation.metrics import (
     ClusteringEvaluator,
     ClusteringMetrics,
@@ -57,6 +58,12 @@ class PipelineConfig:
     cluster_selection_epsilon: float = 0.0
     noise_reassign_threshold: float = 0.55
 
+    # Optional incident refinement (disabled unless explicitly enabled)
+    refine_incidents_enabled: bool = False
+    refine_gap_seconds: float = 30.0
+    refine_max_span_seconds: float = 120.0
+    refine_max_distance: float = 0.65
+
     # Rule-based baseline parameters
     rule_time_window_seconds: float = 300.0
 
@@ -75,6 +82,34 @@ class PipelineConfig:
     # Output directory
     output_dir: str = "results"
 
+    @classmethod
+    def from_optimized(cls, **overrides):
+        """Load verified parameters from the single shared configuration."""
+        path = Path(__file__).resolve().parents[1] / "config" / "optimized_clustering.json"
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        params = {
+            "alpha": raw["alpha"], "tau_seconds": raw["tau_seconds"],
+            "min_cluster_size": raw["min_cluster_size"], "min_samples": raw["min_samples"],
+            "noise_reassign_threshold": raw["noise_reassign_threshold"],
+            "refine_incidents_enabled": True,
+            "refine_gap_seconds": raw["gap_seconds"],
+            "refine_max_span_seconds": raw["max_span_seconds"],
+            "refine_max_distance": raw["max_distance"],
+        }
+        params.update(overrides)
+        return cls(**params)
+
+    def clustering_config(self):
+        return {
+            "alpha": self.alpha, "tau_seconds": self.tau_seconds,
+            "min_cluster_size": self.min_cluster_size, "min_samples": self.min_samples,
+            "noise_reassign_threshold": self.noise_reassign_threshold,
+            "refine_incidents_enabled": self.refine_incidents_enabled,
+            "gap_seconds": self.refine_gap_seconds,
+            "max_span_seconds": self.refine_max_span_seconds,
+            "max_distance": self.refine_max_distance,
+        }
+
 
 # =============================================================================
 # Alert Pipeline Class
@@ -86,7 +121,7 @@ class AlertPipeline:
     """
 
     def __init__(self, config: Optional[PipelineConfig] = None) -> None:
-        self.config = config or PipelineConfig()
+        self.config = config or PipelineConfig.from_optimized()
         self.preprocessor = AlertPreprocessor()
         self.evaluator = ClusteringEvaluator()
 
@@ -156,12 +191,24 @@ class AlertPipeline:
             noise_reassign_threshold=self.config.noise_reassign_threshold,
         )
         clusterer.fit(combined_dist, metadata=prep_df)
+        if self.config.refine_incidents_enabled:
+            clusterer.labels_ = refine_incidents(
+                clusterer.labels_, prep_df, combined_dist,
+                gap_seconds=self.config.refine_gap_seconds,
+                max_span_seconds=self.config.refine_max_span_seconds,
+                max_distance=self.config.refine_max_distance,
+            )
+            clusterer.n_clusters_ = len(set(clusterer.labels_) - {-1})
+            # HDBSCAN probabilities no longer correspond to refined labels.
+            clusterer.probabilities_ = None
         predicted_labels = clusterer.labels_
         clusters_map = clusterer.get_clusters()
 
         # 4. Phân tích nguyên nhân gốc & Tóm tắt bằng LLM cho từng cụm
         incidents: List[IncidentAnalysis] = []
         cluster_summaries: List[Dict[str, Any]] = []
+        llm_incident_timings = []
+        llm_batch = None
 
         if self.config.enable_llm:
             for cid, alert_indices in sorted(clusters_map.items()):
@@ -175,15 +222,55 @@ class AlertPipeline:
                     {k: df.iloc[i][k] for k in _ALERT_COLS if k in df.columns}
                     for i in alert_indices[:25]
                 ]
+                llm_started = time.monotonic()
                 analysis = self.llm_client.analyze_cluster(
                     cluster_alerts,
                     cluster_id=f"cluster_{cid}",
                 )
+                attempts = 1
+
+                if (
+                    self.config.llm_provider != "mock"
+                    and (
+                        analysis.llm_provider == "rule_based_fallback"
+                        or (
+                            isinstance(analysis.raw_reasoning, dict)
+                            and analysis.raw_reasoning.get("parse_method") == "regex_fallback"
+                        )
+                        or not str(analysis.root_cause or "").strip()
+                        or not str(analysis.incident_summary or "").strip()
+                        or not analysis.remediation_steps
+                        or analysis.priority not in ("P1", "P2", "P3", "P4")
+                    )
+                ):
+                    logger.warning(
+                        "Retrying LLM for cluster %s after 30 seconds", cid
+                    )
+
+                    time.sleep(30)
+                    attempts += 1
+
+                    analysis = self.llm_client.analyze_cluster(
+                        cluster_alerts,
+                        cluster_id=f"cluster_{cid}",
+                    )
+
+                llm_incident_timings.append({
+                    "attempts": attempts,
+                    "cluster_id": analysis.cluster_id,
+                    "latency_seconds": round(time.monotonic() - llm_started, 3),
+                })
                 incidents.append(analysis)
                 cluster_summaries.append(analysis.to_dict())
 
             # Báo cáo tổng thể Triage ca trực
+            batch_started = time.monotonic()
             triage_report = self.llm_client.batch_triage(incidents=incidents)
+            batch_usage = getattr(triage_report, "token_usage", None)
+            llm_batch = {
+                "latency_seconds": round(time.monotonic() - batch_started, 3),
+                "total_tokens": getattr(batch_usage, "total_tokens", 0),
+            }
         else:
             triage_report = None
 
@@ -195,7 +282,7 @@ class AlertPipeline:
 
         if "ground_truth_incident_id" in df.columns:
             gt_labels = self._encode_labels(df["ground_truth_incident_id"])
-            root_indices = df.index[df.get("is_root_cause", False) == True].tolist()
+            root_indices = df.index[df.get("is_root_cause", pd.Series(False, index=df.index)) == True].tolist()
 
             clustering_metrics = self.evaluator.evaluate_clustering(
                 predicted_labels=predicted_labels,
@@ -214,6 +301,11 @@ class AlertPipeline:
             "triage_report": triage_report.to_dict() if triage_report else None,
             "clustering_metrics": clustering_metrics.to_dict() if clustering_metrics else None,
             "llm_metrics": llm_metrics.to_dict() if llm_metrics else None,
+            "clustering_config": self.config.clustering_config(),
+            "llm_requested": self.config.llm_provider if self.config.enable_llm else "disabled",
+            "llm_usage": self.llm_client.get_usage_report() if self.config.enable_llm and isinstance(self.llm_client, LLMClient) else None,
+            "llm_incident_timings": llm_incident_timings,
+            "llm_batch": llm_batch,
             "execution_time_seconds": elapsed_seconds,
         }
         return result
@@ -245,7 +337,7 @@ class AlertPipeline:
         clustering_metrics: Optional[ClusteringMetrics] = None
         if "ground_truth_incident_id" in df.columns:
             gt_labels = self._encode_labels(df["ground_truth_incident_id"])
-            root_indices = df.index[df.get("is_root_cause", False) == True].tolist()
+            root_indices = df.index[df.get("is_root_cause", pd.Series(False, index=df.index)) == True].tolist()
             clustering_metrics = self.evaluator.evaluate_clustering(
                 predicted_labels=predicted_labels,
                 ground_truth_labels=gt_labels,
@@ -291,7 +383,7 @@ class AlertPipeline:
         clustering_metrics: Optional[ClusteringMetrics] = None
         if "ground_truth_incident_id" in df.columns:
             gt_labels = self._encode_labels(df["ground_truth_incident_id"])
-            root_indices = df.index[df.get("is_root_cause", False) == True].tolist()
+            root_indices = df.index[df.get("is_root_cause", pd.Series(False, index=df.index)) == True].tolist()
             clustering_metrics = self.evaluator.evaluate_clustering(
                 predicted_labels=predicted_labels,
                 ground_truth_labels=gt_labels,
