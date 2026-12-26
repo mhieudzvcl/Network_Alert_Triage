@@ -1129,13 +1129,28 @@ class LLMClient:
 
         try:
             response_text, usage = self._call_llm(SYSTEM_PROMPT, user_prompt)
-            return _parse_incident_analysis(
+            analysis = _parse_incident_analysis(
                 raw_text=response_text,
                 cluster_id=cluster_id,
                 provider=self._provider,
                 model=self._model,
                 token_usage=usage,
             )
+            # Nếu JSON hỏng phải rơi về regex, gọi lại 1 lần để lấy kết quả có cấu trúc đầy đủ
+            if (analysis.raw_reasoning or {}).get("parse_method") == "regex_fallback":
+                logger.warning("Cluster %s: JSON không hợp lệ, thử gọi lại LLM 1 lần.", cluster_id)
+                response_text2, usage2 = self._call_llm(SYSTEM_PROMPT, user_prompt)
+                retry = _parse_incident_analysis(
+                    raw_text=response_text2,
+                    cluster_id=cluster_id,
+                    provider=self._provider,
+                    model=self._model,
+                    token_usage=usage + usage2,
+                )
+                if (retry.raw_reasoning or {}).get("parse_method") != "regex_fallback":
+                    return retry
+                analysis.token_usage = usage + usage2
+            return analysis
         except RuntimeError:
             logger.error(
                 "LLM analysis failed for cluster %s, falling back to rule-based",
