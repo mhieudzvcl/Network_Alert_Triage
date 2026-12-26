@@ -134,8 +134,8 @@ def init_template(report_path: Path, xlsx_path: Path, csv_path: Path) -> None:
             "incident_summary": inc.get("incident_summary", ""),
         }
         for key, _ in CRITERIA:
-            row[f"annotator1_{key}"] = 5
-            row[f"annotator2_{key}"] = 5
+            row[f"annotator1_{key}"] = ""
+            row[f"annotator2_{key}"] = ""
         rows.append(row)
 
     df = pd.DataFrame(rows)
@@ -172,8 +172,14 @@ def compute_scores(input_path: Path) -> None:
     print(f"{'Tiêu chí Rubric':<32} | {'Người chấm 1':<12} | {'Người chấm 2':<12} | {'Trung bình':<10}")
     print("-" * 76)
     for key, label in CRITERIA:
-        s1 = df[f"annotator1_{key}"].astype(int).tolist()
-        s2 = df[f"annotator2_{key}"].astype(int).tolist()
+        col1 = f"annotator1_{key}"
+        col2 = f"annotator2_{key}"
+        if df[col1].isna().any() or df[col2].isna().any():
+            raise ValueError(
+                f"Cột {col1}/{col2} còn ô trống! Hai người chấm cần điền đầy đủ điểm (1-5) trước khi chạy --compute."
+            )
+        s1 = df[col1].astype(int).tolist()
+        s2 = df[col2].astype(int).tolist()
         a1_all.extend(s1)
         a2_all.extend(s2)
         m1, m2 = np.mean(s1), np.mean(s2)

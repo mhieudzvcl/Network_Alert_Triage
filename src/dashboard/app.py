@@ -1277,6 +1277,35 @@ with tab4:
         comp_df.columns = ["Chỉ số Đánh giá", "Baseline 1 (Rule-Based)", "Baseline 2 (TF-IDF + ML)", "Proposed (Hybrid + LLM)"]
         st.dataframe(comp_df, width="stretch", hide_index=True)
 
+    # --- Section 1b: 6-Round Real Docker Lab Summary (392 Real Alerts) ---
+    real_runs_data = load_json_if_exists(str(RESULTS_DIR / "real_runs_summary.json"))
+    if real_runs_data and "systems" in real_runs_data:
+        n_r = len(real_runs_data.get("rounds", []))
+        st.markdown(
+            f'<div class="sec-title">🐳 1b. Kết Quả Đánh Giá Lặp Trên Hạ Tầng Docker Lab Thật ({n_r} Vòng Độc Lập · 392 Cảnh Báo Thật · Mean ± Std)</div>',
+            unsafe_allow_html=True,
+        )
+        rr_labels = {
+            "baseline_rulebased": "Baseline 1 (Rule-Based)",
+            "baseline_tfidf": "Baseline 2 (TF-IDF + DBSCAN)",
+            "proposed_system": "Proposed (Adaptive τ + HDBSCAN + Groq LLM)",
+        }
+        rr_rows = []
+        for s_key, s_label in rr_labels.items():
+            sd = real_runs_data["systems"].get(s_key, {})
+            if not sd:
+                continue
+            rr_rows.append({
+                "Phương pháp": s_label,
+                "Reduction (%)": f"{sd['alert_reduction_rate']['mean']:.2f} ± {sd['alert_reduction_rate']['std']:.2f}",
+                "Recall": f"{sd['incident_recall']['mean']:.3f} ± {sd['incident_recall']['std']:.3f}",
+                "Precision": f"{sd['incident_precision']['mean']:.3f} ± {sd['incident_precision']['std']:.3f}",
+                "Purity": f"{sd['clustering_purity']['mean']:.3f} ± {sd['clustering_purity']['std']:.3f}",
+                "ARI": f"{sd['adjusted_rand_index']['mean']:.3f} ± {sd['adjusted_rand_index']['std']:.3f}",
+                "NMI": f"{sd['normalized_mutual_info']['mean']:.3f} ± {sd['normalized_mutual_info']['std']:.3f}",
+            })
+        st.dataframe(pd.DataFrame(rr_rows), width="stretch", hide_index=True)
+
     # --- Section 2: Stability 5 Runs & Ablation Study ---
     stability_data = load_json_if_exists(str(RESULTS_DIR / "stability_report.json"))
     if stability_data and "results" in stability_data:
