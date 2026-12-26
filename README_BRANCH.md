@@ -3,10 +3,10 @@
 **Môn học:** NT539.R11 – AI ứng dụng trong mạng và truyền thông  
 **Nhóm:** Huỳnh Minh Hiếu – 23520477; Đỗ Ngọc Tường Vân – 23521770  
 **Cập nhật:** 26/12/2026 (UTC+7)  
-**Nhánh dự kiến:** `feat/final-llm-evaluation`  
+**Nhánh:** `feat/benchmark10-refinement`  
 **Repository:** [mhieudzvcl/Network_Alert_Triage](https://github.com/mhieudzvcl/Network_Alert_Triage)
 
-> **Đọc trước:** Tài liệu này ghi lại kết quả đã chạy trên WSL của nhóm và kế hoạch thực nghiệm tiếp theo. Không thay thế README hướng dẫn tổng quan ở gốc repo. Tại thời điểm soạn, chưa xác nhận toàn bộ các thay đổi WSL đã được push lên nhánh dự kiến. Khi nhận bàn giao, kiểm tra code và bộ dữ liệu trước khi chạy lại.
+> **Tình trạng bàn giao (26/12/2026):** hệ thống phân cụm đã đạt 3/3 ngưỡng định lượng trong proposal trên bộ benchmark cố định; đánh giá LLM GPT-OSS-20B mới hoàn thành **2/5 lượt (40%)**, chưa có Accuracy ngữ nghĩa hoặc Cohen's Kappa. Thư mục `results/` nằm trên WSL, cần bàn giao riêng. Đã kiểm tra GitHub: README, cấu hình tối ưu và script đánh giá 10 lượt có trên nhánh; hai script `B3_eval_llm_accuracy5_20b.py` và `B3_run_checkpoint5_20b.py` chưa có trên nhánh tại thời điểm cập nhật, cần đẩy từ WSL. Không thay thế README tổng quan ở gốc repo.
 
 ## 1. Tóm tắt đồ án
 
@@ -43,10 +43,13 @@ flowchart LR
 | Benchmark không LLM lặp 10 lần | Hoàn thành | Proposed đạt tiêu chí proposal 10/10, robust pass 10/10 theo báo cáo |
 | Tích hợp pipeline và Streamlit | Đã tích hợp | Giữ cấu hình phân cụm tối ưu trong CLI và dashboard |
 | Kiểm thử Groq GPT-OSS-120B | Hoàn thành smoke test | 12/12 cụm được LLM thật phân tích, 12/12 đầu ra cấu trúc hợp lệ |
-| Ground Truth Priority | Cần xác nhận | Đề xuất 11 nhãn trong mục 6, kiểm tra và freeze trước chạy |
-| Đánh giá LLM gốc lặp 5 lần | Chưa hoàn thành | Kế hoạch 26–28/12, phụ thuộc hạn mức token |
+| Ground Truth Priority | Đã tạo và freeze | 11 nhãn trong protocol 5 lượt GPT-OSS-20B; cần lưu biên bản nhóm thống nhất và không thay đổi sau khi xem dự đoán |
+| Đánh giá pipeline gốc GPT-OSS-20B lặp 5 lần | Đang làm – 2/5 | Lượt 1, 2 đều smoke PASS 12/12. Lượt 3 đang cần khôi phục sau gián đoạn và lỗi xác thực; lượt 4, 5 chưa chạy |
+| Checkpoint từng cuộc gọi LLM | Đã bổ sung runner local | Đã kiểm thử gián đoạn giả lập và lưu checkpoint fallback khi chạy thật; chưa xác nhận hoàn tất một lượt thật bằng checkpoint; cần push script mới |
 | Human Evaluation, Cohen's Kappa | Chưa có kết quả xác nhận | Hai thành viên chấm độc lập theo 5 tiêu chí của proposal |
 | Báo cáo/demo cuối kỳ | Tiếp tục | Hoàn thiện sau khi có kết quả LLM và chấm tay |
+
+**Đánh giá tiến độ theo proposal:** chức năng Lab–Collector–Clustering–LLM–Dashboard đã có minh chứng; ba ngưỡng bắt buộc của phân cụm đạt trên bộ benchmark hiện tại. Chưa thể kết luận đồ án hoàn thành toàn bộ: còn đánh giá độ chính xác ngữ nghĩa, chấm độc lập của hai thành viên, Cohen's Kappa, đánh giá chi phí/độ trễ đầy đủ, dữ liệu kiểm thử độc lập và đóng gói/reproducibility. Topo BGP/OSPF theo mô tả proposal chưa có minh chứng triển khai đầy đủ. Không quy đổi số hạng mục thành tỷ lệ % hoàn thành đồ án tùy ý; 40% ở đây chỉ là tiến độ năm lượt LLM.
 
 ## 3. Benchmark hiện tại
 
@@ -69,7 +72,14 @@ results/benchmark10_20261225_171843/
 │   └── llm_review.csv
 ├── llm_accuracy10/
 │   └── priority_reference.csv
-└── llm_accuracy5_original/        # thư mục đánh giá 5 lượt dự kiến
+└── llm_accuracy5_20b_verified/
+    ├── priority_reference.csv
+    ├── protocol.json              # đã freeze 5 lượt GPT-OSS-20B
+    ├── run_01/                    # hoàn thành: status, report, validation, llm_review
+    ├── run_02/                    # hoàn thành
+    ├── interrupted/               # lưu log lượt 3 mất điện; giữ lỗi 401 khi restart
+    ├── run_03/                    # lượt đang xử lý, có thể đang nằm trong interrupted/
+    └── run_04/, run_05/           # chưa bắt đầu
 ```
 
 Cần chuyển bộ dữ liệu và báo cáo lab đã được phép chia sẻ cho thành viên còn lại bằng kênh nội bộ nếu `results/` không có trên GitHub. Không suy diễn kết quả từ các lần chạy cũ hoặc từ dữ liệu khác.
@@ -136,6 +146,26 @@ Proposed: proposal pass **10/10**, robust pass **10/10**. Hai baseline: 0/10 cho
 
 Nguồn: `llm_real_strict_json/llm_validation.json` trên WSL. Smoke test chỉ xác nhận thực thi và cấu trúc đầu ra, **không** đánh giá nguyên nhân hoặc priority đúng/sai.
 
+### 3.4. Tiến độ thực nghiệm pipeline gốc GPT-OSS-20B (5 lượt)
+
+Model được chuyển sang `openai/gpt-oss-20b` trước khi bắt đầu protocol 5 lượt, vẫn chạy pipeline đầy đủ. Không trộn số liệu Accuracy của hai model.
+
+| Lượt | LLM thật | JSON hợp lệ | API call thành công được ghi nhận | Token | Pipeline (giây) | Trạng thái |
+|---|---:|---:|---:|---:|---:|---|
+| 01 | 12/12 | 12/12 | 13 | 56.051 | 343,204 | PASS |
+| 02 | 12/12 | 12/12 | 13 | 54.842 | 731,374 | PASS |
+| 03 | Chưa hoàn tất | — | — | Chưa chốt | — | Mất điện/gián đoạn; lần khởi động lại gặp 401 |
+| 04 | — | — | — | — | — | Chưa chạy |
+| 05 | — | — | — | — | — | Chưa chạy |
+
+Nguồn: `llm_accuracy5_20b_verified/run_01/llm_validation.json` và `run_02/llm_validation.json`, cùng `status.json`. Cả hai lượt có `same_input_bytes`, `same_partition_as_verified`, `same_frozen_configuration`, `batch_triage_real`, `llm_smoke_pass` đều true; pipeline/verify exit code 0.
+
+- **Tiến độ:** 2/5 lượt; 24/60 dự đoán cụm được tạo bằng model thật, chưa chấm đúng/sai.
+- **Tổng token 2 lượt hoàn tất:** 110.893 token; trung bình 55.446,5 token/lượt; ba lượt còn lại dự kiến ~166.340 token, chưa tính lượt bị gián đoạn và các phản hồi lỗi. Cần đối chiếu usage/quota của Groq, không dùng ước tính làm số dư thực tế.
+- Lượt 2 dùng điều tiết `LLM_RPM=1` nên thời gian cao hơn. Không coi đây là so sánh công bằng tốc độ độc lập của model; không kết luận 20B nhanh hơn 120B hoặc chính xác hơn từ số ít lượt tham chiếu.
+- Lượt 3 đầu tiên bị ngắt đột ngột, log ghi 5 cuộc gọi LLM thành công nhưng không có report đầy đủ. Không tái tạo kết quả bị mất từ log. Đã lưu riêng vào `interrupted/`. Lần chạy checkpoint sau đó ghi 3 kết quả `rule_based_fallback` (0 token) do HTTP 401; không tính fallback là dự đoán LLM thật. Trạng thái cuối cùng đã xác nhận: vẫn cần xác minh key và chạy lại lượt 3. Không bỏ lượt dựa trên Accuracy thấp; ghi nhận sự cố kỹ thuật và giữ log.
+- **Chưa có** Root Cause Accuracy, Priority Accuracy trung bình ± SD trên 5 lượt hoặc Human Evaluation/Cohen's Kappa. Không suy diễn chúng từ smoke test 12/12.
+
 ## 4. Các thay đổi kỹ thuật cần lưu ý
 
 1. **Thu thập cảnh báo thực:** bổ sung các kịch bản ứng dụng, mạng và tài nguyên, khắc phục sự cố cAdvisor không có metric container; CPU stress được kiểm tra qua Prometheus, Alertmanager và Collector.
@@ -143,6 +173,8 @@ Nguồn: `llm_real_strict_json/llm_validation.json` trên WSL. Smoke test chỉ 
 3. **Refinement:** tách seed không tương thích, phân biệt CPU/RAM theo host, tách các khoảng thời gian quá xa, gộp seed tương thích bằng thời gian và khoảng cách hybrid, giữ singleton actionable. Không dùng nhãn Ground Truth để phân cụm trực tiếp. Cấu hình tối ưu cần giữ trong `config/optimized_clustering.json`.
 4. **LLM:** Groq hỗ trợ structured JSON; kiểm tra trường bắt buộc và retry có giới hạn nếu phản hồi không hợp lệ. Không coi kết quả fallback là dự đoán LLM thật.
 5. **Dashboard/CLI:** sử dụng cùng cấu hình clustering tối ưu; `--no-llm` dùng đánh giá phân cụm không tốn token Groq.
+6. **Checkpoint:** runner `B3_run_checkpoint5_20b.py` lưu kết quả mỗi cuộc gọi phân tích cụm và batch triage thành JSON nguyên tử, có manifest kiểm tra hash đầu vào/config/code/model và thứ tự request; replay đúng kết quả đã lưu của cùng lượt, không gọi lại API. Đã test mất điện giả lập sau 5 cuộc gọi (khôi phục 5, gọi mới 8; tổng 13), chưa có xác nhận hoàn tất lượt thật bằng runner mới. Checkpoint không cứu được phản hồi đang gọi hoặc chưa ghi xuống đĩa; fallback đã lưu vẫn là fallback. Nếu resume sau gián đoạn, độ trễ cần ghi chú riêng.
+7. **Lỗi vận hành đã gặp:** HTTP 401 (key không hợp lệ/cấu hình môi trường); HTTP 403/1010 với thử nghiệm urllib (curl chính thức trả 200); HTTP 429 do giới hạn TPM 8.000 (điều tiết LLM_RPM=1); HTTP 400 json_validate_failed (thiếu trường schema, retry hữu hạn). Không đổi prompt/model giữa các lượt chính thức.
 
 Các file liên quan trong bản WSL đã sử dụng (đối chiếu khi clone/pull):
 
@@ -159,17 +191,18 @@ Các file liên quan trong bản WSL đã sử dụng (đối chiếu khi clone/
 | `scripts/run_experiment.py`, `scripts/benchmark_refinement.py` | Chạy đối chứng |
 | `scripts/verify_llm_run.py` | Kiểm chứng model thật, cùng input/partition/config |
 | `scripts/B3_eval_llm_accuracy10.py` | Script đánh giá gốc 10 lượt |
-| `scripts/B3_eval_llm_accuracy5.py` | Phiên bản 5 lượt cần có trong nhánh (nếu chưa tạo: xem mục 6) |
+| `scripts/B3_eval_llm_accuracy5_20b.py` | Script 5 lượt đã chạy tại WSL; chưa thấy trên nhánh GitHub, cần push |
+| `scripts/B3_run_checkpoint5_20b.py` | Runner checkpoint dùng từ lượt 3; đã kiểm thử giả lập, chưa thấy trên nhánh GitHub, cần push |
 | `scripts/B3_eval_llm_compact10.py` | Thử nghiệm LLM rút gọn và điền nhãn; không dùng chạy 5 lượt pipeline gốc |
 
 ## 5. Thành viên còn lại chạy lại như thế nào?
 
 ### 5.1. Lấy đúng phiên bản code
 
-Sau khi nhánh được push:
+Nhánh hiện có trên GitHub (cần đồng bộ hai script mới từ WSL trước khi chạy LLM):
 
 ```bash
-git clone -b feat/final-llm-evaluation https://github.com/mhieudzvcl/Network_Alert_Triage.git
+git clone -b feat/benchmark10-refinement https://github.com/mhieudzvcl/Network_Alert_Triage.git
 cd Network_Alert_Triage
 git branch --show-current
 git log -1 --oneline
@@ -226,9 +259,9 @@ streamlit run src/dashboard/app.py
 
 Vào `http://localhost:8501`. Kiểm tra timeline cảnh báo/topology, PCA, incident card, so sánh baseline và rubric. Dashboard có thể gọi LLM nếu bật phân tích thật; kiểm soát quota trước khi thực hiện demo.
 
-## 6. Công việc ưu tiên: đánh giá GPT-OSS-120B gốc 5 lần
+## 6. Công việc ưu tiên: hoàn thành đánh giá GPT-OSS-20B gốc 5 lần
 
-Chốt sử dụng pipeline đầy đủ, **không rút gọn prompt, không đổi model, không dùng fallback thay cho LLM thật**. Kết quả được lưu riêng với benchmark phân cụm và script compact.
+Sử dụng pipeline đầy đủ, model `openai/gpt-oss-20b` và protocol đã freeze trong `llm_accuracy5_20b_verified`. **Không rút gọn prompt, không đổi model giữa 5 lượt, không coi fallback là LLM thật.** Đã hoàn thành lượt 1 và 2; giữ nguyên kết quả của chúng. Không chạy lại `prepare` hoặc `freeze` trên protocol hiện có.
 
 ### 6.1. Xác nhận nhãn Priority trước thực nghiệm
 
@@ -250,73 +283,100 @@ Chốt sử dụng pipeline đầy đủ, **không rút gọn prompt, không đ�
 
 Không sửa ID, expected root device, expected fault hoặc Ground Truth gốc. Không tùy ý đổi nhãn để làm Accuracy tăng sau khi chạy.
 
-### 6.2. Chuẩn bị script và freeze
+### 6.2. Kiểm tra file/khôi phục kết nối sau khi restart
 
-Nếu chưa có file đánh giá 5 lượt, tạo từ script gốc (không sửa nội dung pipeline):
+Hai script `B3_eval_llm_accuracy5_20b.py` và `B3_run_checkpoint5_20b.py` đã được tạo/cài trên WSL nhưng chưa xuất hiện trên nhánh khi kiểm tra ngày 26/12. Thành viên giữ bản WSL phải push hai script (không push API key, checkpoint và results). Đánh giá tiếp trên **cùng thư mục dữ liệu đã freeze**, không tạo nhãn mới.
+
+```bash
+cd ~/Network_Alert_Triage
+source .venv/bin/activate
+export RUN_DIR="results/benchmark10_20261225_171843"
+export EVAL_DIR="$RUN_DIR/llm_accuracy5_20b_verified"
+test -f "$EVAL_DIR/protocol.json"
+test -f "$EVAL_DIR/priority_reference.csv"
+test -f scripts/B3_eval_llm_accuracy5_20b.py
+test -f scripts/B3_run_checkpoint5_20b.py
+
+python scripts/B3_run_checkpoint5_20b.py --run-dir "$RUN_DIR" \
+  --output-dir "$EVAL_DIR" status
+```
+
+Sau mỗi lần mở terminal/khởi động lại WSL, thiết lập key trong cùng terminal. Không nhập key vào command line hoặc commit key.
+
+```bash
+read -rsp "Nhap Groq API Key: " GROQ_API_KEY
+echo
+export GROQ_API_KEY
+export LLM_API_KEY="$GROQ_API_KEY"
+export LLM_PROVIDER=groq
+export LLM_MODEL=openai/gpt-oss-20b
+export LLM_BASE_URL="https://api.groq.com/openai/v1"
+export LLM_RPM=1
+
+curl -sS --max-time 20 https://api.groq.com/openai/v1/models \
+  -H "Authorization: Bearer $GROQ_API_KEY" \
+  -o /tmp/groq_models.json -w 'HTTP: %{http_code}\n'
+```
+
+HTTP 200 chỉ xác nhận truy cập danh sách model, không thay cho smoke test chat. Kiểm thử nhỏ bằng client pipeline trước khi dùng quota lớn:
 
 ```bash
 python - <<'PY'
-from pathlib import Path
-src = Path("scripts/B3_eval_llm_accuracy10.py")
-dst = Path("scripts/B3_eval_llm_accuracy5.py")
-if dst.exists():
-    raise SystemExit("Script 5 lượt đã tồn tại; kiểm tra trước khi thay đổi.")
-s = src.read_text(encoding="utf-8")
-assert "N_RUNS = 10" in s
-s = s.replace("N_RUNS = 10", "N_RUNS = 5").replace("10-run", "5-run")
-s = s.replace("1–10", "1–5").replace("/10", "/5")
-s = s.replace("all ten attempts", "all five attempts").replace("120 expected", "60 expected")
-dst.write_text(s, encoding="utf-8")
+import os
+from src.llm.llm_client import LLMClient
+client = LLMClient(config={"LLM_PROVIDER": "groq", "LLM_MODEL": "openai/gpt-oss-20b"})
+assert client._api_key == os.environ["GROQ_API_KEY"]
+assert client._base_url.rstrip("/") == "https://api.groq.com/openai/v1"
+client._max_tokens = 512
+response, usage = client._call_openai("You are an assistant.", "Reply only OK.")
+print("Response:", response, "| Tokens:", usage.total_tokens)
 PY
 ```
 
-```bash
-export RUN_DIR="results/benchmark10_20261225_171843"
-export EVAL_DIR="$RUN_DIR/llm_accuracy5_original"
-mkdir -p "$EVAL_DIR"
-# Chỉ sao chép nếu nhãn đã được hai thành viên xác nhận và file đích chưa có.
-test -f "$EVAL_DIR/priority_reference.csv" || \
-  cp "$RUN_DIR/llm_accuracy10/priority_reference.csv" "$EVAL_DIR/priority_reference.csv"
+Nếu 401/403 thì xử lý xác thực/quyền trước, không tiếp tục retry đến khi hết quota. Nếu 429 thì chờ hạn mức cho phép.
 
-b3eval5() {
-  python -u scripts/B3_eval_llm_accuracy5.py \
-    --run-dir "$RUN_DIR" --output-dir "$EVAL_DIR" "$@"
-}
-b3eval5 freeze
-```
+### 6.3. Khôi phục lượt 3 và chạy tiếp bằng checkpoint
 
-Nếu báo thiếu `priority_gt` / `priority_justification`, điền đầy đủ hai cột trong bản CSV đích rồi freeze. Nếu protocol đã tồn tại, không thay đổi file đã freeze. Nếu bắt đầu terminal mới, khai báo lại biến và hàm.
-
-### 6.3. Kế hoạch theo hạn mức Groq
-
-Model dùng khoảng 56.125 token/lượt trong lần smoke test thành công. Với hạn mức 200.000 token/ngày, 5 lượt dự kiến khoảng **280.625 token**. Kiểm tra Groq Dashboard (UTC, có thể chậm cập nhật), hạn mức ngày/phút và dung lượng còn lại trước từng lượt. Token thực tế thay đổi và cached input không tính vào rate limit theo tài liệu Groq. Không mua thêm hạn mức hoặc đổi model giữa chừng.
-
-| Ngày (UTC+7) | Kế hoạch thận trọng | Ước tính token |
-|---|---|---:|
-| Thứ 7 – 26/12 | Chuẩn bị nhãn, freeze | 0 |
-| Chủ nhật – 27/12 | Lượt 1–2 | 112.250 |
-| Thứ 2 – 28/12 | Lượt 3–5 | 168.375 |
+**Kiểm tra trước:** nếu `run_03` vẫn chỉ chứa 3 checkpoint fallback 0 token do 401, dừng tiến trình cũ; sau khi preflight thành công, lưu riêng lượt lỗi xác thực để bắt đầu lại lượt 3. Chỉ thực hiện lệnh dưới đây trong trường hợp đã xác nhận thư mục dở dang đó không có dự đoán LLM thật. Nếu `run_03` có checkpoint thật hoặc report hoàn chỉnh thì không di chuyển; runner mới sẽ kiểm tra và resume.
 
 ```bash
-# Khi API key đã được cấu hình và còn đủ quota:
-b3eval5 run --start 1 --end 2
-# Sau khi hạn mức cho phép:
-b3eval5 run --start 3 --end 5
+mkdir -p "$EVAL_DIR/interrupted"
+mv "$EVAL_DIR/run_03" \
+   "$EVAL_DIR/interrupted/run_03_auth_failed_$(date +%Y%m%d_%H%M%S)"
 ```
 
-Dừng nếu gặp HTTP 429/rate limit. Không chọn lọc bỏ lượt đã thực hiện chỉ vì Accuracy thấp. Script giữ lại các lượt đã tạo và các lỗi kỹ thuật; lỗi kỹ thuật được tính không thành công theo protocol. Nếu không thể đủ quota đến hạn báo cáo thì ghi rõ số lượt hoàn tất; không trình bày kết quả giả.
+Chạy từng lượt, sau mỗi lượt kiểm tra `llm_validation.json` và Groq Dashboard:
+
+```bash
+python -u scripts/B3_run_checkpoint5_20b.py \
+  --run-dir "$RUN_DIR" --output-dir "$EVAL_DIR" run --start 3 --end 3
+
+cat "$EVAL_DIR/run_03/llm_validation.json"
+
+# Khi quota cho phép, chạy từng lượt 4 và 5:
+python -u scripts/B3_run_checkpoint5_20b.py \
+  --run-dir "$RUN_DIR" --output-dir "$EVAL_DIR" run --start 4 --end 4
+python -u scripts/B3_run_checkpoint5_20b.py \
+  --run-dir "$RUN_DIR" --output-dir "$EVAL_DIR" run --start 5 --end 5
+```
+
+Nếu mất điện sau khi đã có checkpoint hợp lệ, thiết lập lại môi trường, kiểm tra `status`, rồi chạy lại đúng lệnh của lượt đang dở. Không xóa checkpoint hoặc đổi code/config/model ở giữa lượt; manifest sẽ từ chối kết quả không khớp. Không khôi phục phản hồi chưa kịp ghi đĩa và không chọn lọc bỏ kết quả thấp.
+
+**Kế hoạch quota:** 2 lượt đã hoàn thành; còn 3 lượt dự kiến ~166.340 token (trung bình 55.446,5/lượt từ hai lượt trước). Model có giới hạn 200K token/ngày và 8K TPM theo thông tin Groq của nhóm; chi phí thực tế/hạn mức còn lại phụ thuộc cả lượt 3 bị gián đoạn, request bị lỗi, cached input và chu kỳ reset. Dự kiến chạy các lượt còn thiếu vào 27–28/12 nếu quota đủ. Không mua thêm hạn mức hoặc chạy nhiều pipeline đồng thời. Không tự ý bỏ lượt đã có dự đoán chỉ vì Accuracy thấp; lưu riêng sự cố mất điện/xác thực không tạo đủ kết quả và ghi rõ lý do trong báo cáo.
 
 ### 6.4. Chấm điểm và xuất báo cáo
 
 ```bash
-b3eval5 review
+python scripts/B3_eval_llm_accuracy5_20b.py \
+  --run-dir "$RUN_DIR" --output-dir "$EVAL_DIR" review
 code "$EVAL_DIR/root_review.csv"
 ```
 
 Mỗi lượt có 12 cụm, tổng 60 dòng cần đối chiếu. Root Cause: 1 nếu đúng thiết bị và nguyên nhân gốc khả dĩ; 0 nếu sai hoặc lỗi kỹ thuật. Priority: máy so khớp P1–P4 với nhãn chuẩn đã freeze. Hai thành viên nên chấm độc lập phần Root Cause trước khi thống nhất điểm.
 
 ```bash
-b3eval5 score
+python scripts/B3_eval_llm_accuracy5_20b.py \
+  --run-dir "$RUN_DIR" --output-dir "$EVAL_DIR" score
 cat "$EVAL_DIR/accuracy_per_run.csv"
 cat "$EVAL_DIR/accuracy_summary.csv"
 ```
@@ -325,9 +385,11 @@ Báo cáo Accuracy trung bình ± độ lệch chuẩn mẫu trên 5 lượt. Xu
 
 ## 7. Checklist cho hai thành viên trước bảo vệ
 
-- [ ] Xác nhận code local đã push đúng nhánh, có đủ script và cấu hình; không merge main tùy tiện.
+- [x] Tạo README bàn giao trên `feat/benchmark10-refinement`, có code cấu hình phân cụm trên nhánh.
+- [ ] Push 2 script mới (`B3_eval_llm_accuracy5_20b.py`, `B3_run_checkpoint5_20b.py`) từ WSL; kiểm tra các file khớp với code đã chạy; không merge main tùy tiện.
 - [ ] Bàn giao bộ 100 cảnh báo đã được phép chia sẻ, Ground Truth, báo cáo tham chiếu và hash.
-- [ ] Đồng thuận nhãn Priority, freeze; chạy đủ 5 lượt LLM thật theo quota.
+- [x] Đã freeze protocol và Priority reference cho GPT-OSS-20B; đã chạy 2/5 lượt thật, smoke PASS.
+- [ ] Lưu minh chứng đồng thuận nhãn Priority (không đổi nhãn đã freeze), khắc phục xác thực và hoàn thành 3 lượt còn lại với checkpoint theo quota.
 - [ ] Chấm độc lập Root Cause, Priority và tổng hợp Mean ± SD.
 - [ ] Chấm rubric 5 tiêu chí theo proposal: nguyên nhân gốc, phạm vi, súc tích, khả năng thực thi, không ảo giác; tính Cohen's Kappa theo cách chấm đã thống nhất.
 - [ ] Lưu token, độ trễ và chất lượng đầu ra, phân biệt fallback.
@@ -343,4 +405,4 @@ Báo cáo Accuracy trung bình ± độ lệch chuẩn mẫu trên 5 lượt. Xu
 - Nếu cần chia sẻ file thực nghiệm qua kênh nội bộ, gửi đủ đầu vào và report tham chiếu để có thể tái lập; không chỉ gửi ảnh chụp bảng tổng hợp.
 - Mỗi thay đổi thuật toán/prompt/model phải có tên phiên bản hoặc thư mục kết quả mới. Không trộn kết quả compact hoặc model khác với 5 lượt pipeline gốc.
 
-**Điểm bàn giao:** Lab, thu thập cảnh báo, hai baseline, phân cụm tối ưu và smoke test LLM đã có minh chứng. Ưu tiên tiếp theo là thực nghiệm/chấm điểm LLM thật, đánh giá con người và hoàn thiện báo cáo cuối kỳ.
+**Điểm bàn giao:** Lab, thu thập cảnh báo, baseline, phân cụm tối ưu, kiểm thử 120B và hai lượt 20B thật đã có minh chứng. Ưu tiên tiếp theo: đồng bộ hai script mới lên GitHub, hoàn thành lượt 3–5, chấm Root Cause/Priority, tính Mean ± SD và Human Evaluation/Cohen's Kappa, hoàn thiện báo cáo/demo.
