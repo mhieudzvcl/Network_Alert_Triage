@@ -44,6 +44,23 @@ config/.env.*
 results/*.json
 results/*.jsonl
 results/*.csv
+results/*.xlsx
 results/*.png
+results/*.jpg
+results/real_runs/
 !results/.gitkeep
+
+# Local Reports, Proposals & LaTeX Build Artifacts (kept local, excluded from repo)
+BAO_CAO_*.tex
+BAO_CAO_*.pdf
+PHU_LUC_*.tex
+PHU_LUC_*.pdf
+PROPOSAL_B3.*
+NT539.R11_DeTai_CuoiKy.pdf
+*.aux
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
 
