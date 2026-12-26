@@ -75,6 +75,13 @@ REAL_FAULTS: Dict[str, Dict[str, Any]] = {
             "tc", "qdisc", "del", "dev", "eth0", "root",
         ],
     },
+    "web_outage": {
+        "title": "Nginx Reverse Proxy Outage",
+        "root_device": "web-nginx",
+        "description": "Dừng container Nginx thật -> Blackbox probe HTTP/TCP/ICMP tới web-nginx thất bại (không lan xuống tầng dưới)",
+        "inject_cmd": ["docker", "stop", "web-nginx"],
+        "restore_cmd": ["docker", "start", "web-nginx"],
+    },
     "cpu_stress": {
         "title": "Gateway CPU Saturation (stress-ng)",
         "root_device": "net-gateway",
