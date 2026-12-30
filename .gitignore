@@ -26,7 +26,7 @@ venv/
 env/
 ENV/
 
-# Environment Variables
+# Environment Variables & Secrets
 .env
 .env.*
 config/.env
@@ -40,7 +40,7 @@ config/.env.*
 *.swo
 ~$*
 
-# Project Results & Data
+# Generated Results, Raw Data & Charts (reproducible via scripts)
 results/*.json
 results/*.jsonl
 results/*.csv
@@ -48,19 +48,23 @@ results/*.xlsx
 results/*.png
 results/*.jpg
 results/real_runs/
+results/slide_formulas/
+results/slide_formulas_canva/
 !results/.gitkeep
 
-# Local Reports, Proposals & LaTeX Build Artifacts (kept local, excluded from repo)
-BAO_CAO_*.tex
-BAO_CAO_*.pdf
-PHU_LUC_*.tex
-PHU_LUC_*.pdf
-PROPOSAL_B3.*
-NT539.R11_DeTai_CuoiKy.pdf
+# Local Reports, Slides, Proposals, Images & One-off Slide/Chart Scripts
+*.tex
+*.pdf
+*.pptx
+*.zip
+*.log
 *.aux
 *.toc
 *.out
 *.fls
 *.fdb_latexmk
 *.synctex.gz
-
+images/
+PROPOSAL_B3.*
+scripts/build_*slides.py
+scripts/generate_*.py
