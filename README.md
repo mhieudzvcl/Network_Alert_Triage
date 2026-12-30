@@ -5,7 +5,7 @@ Hệ thống AIOps tự động gom nhóm cảnh báo lan truyền (**Alert Stor
 * **Học phần:** NT539.R11 — AI Ứng dụng trong Mạng và Truyền thông (Trường ĐH Công nghệ Thông tin — ĐHQG TP.HCM)
 * **Giảng viên hướng dẫn:** PGS.TS. Lê Kim Hùng · ThS. Lê Phạm Hoàng Trung
 * **Nhóm thực hiện:** Huỳnh Minh Hiếu (`23520477`) · Đỗ Ngọc Tường Vân (`23521770`)
-* **Video Demo hệ thống:** [Xem trực tuyến trên Google Drive](https://drive.google.com/file/d/1l8XSk9W9yuwFzf1nDIUghbIY3awIAJTr/view?usp=sharing)
+* **Video Demo hệ thống:** [Xem trực tuyến trên Google Drive](https://drive.google.com/file/d/1Aq1iGwmePPQJubuLq7ai9VnZCob3-G9a/view?usp=sharing)
 
 ---
 
