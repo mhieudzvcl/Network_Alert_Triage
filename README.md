@@ -1,149 +1,166 @@
 # AIOps Network Alert Clustering, Prioritization & Summarization (Đề tài B3 — NT539.R11)
 
-Hệ thống AIOps tự động gom nhóm cảnh báo lan truyền (Alert Storm), xếp hạng mức ưu tiên sự cố (P1–P4), định vị nguyên nhân gốc (Root Cause) và tóm tắt hướng xử lý cho kỹ sư trực ca NOC, kết hợp **Sentence Embedding (`all-MiniLM-L6-v2`)**, **Adaptive Temporal HDBSCAN** và **Mô hình Ngôn ngữ Lớn (LLM / QLoRA 4-bit)**.
+Hệ thống AIOps tự động gom nhóm cảnh báo lan truyền (**Alert Storm**), xếp hạng mức ưu tiên sự cố (**P1–P4**), suy luận nguyên nhân gốc (**Root Cause Analysis**) và tóm tắt khuyến nghị xử lý cho kỹ sư trực ca NOC — kết hợp **Sentence Embedding (`all-MiniLM-L6-v2`)**, **Adaptive Temporal HDBSCAN**, **Cloud LLM (Groq/Gemini)** và **On-Premise Fine-Tuned QLoRA 4-bit (`Qwen2.5-3B-Instruct`)**.
 
 * **Học phần:** NT539.R11 — AI Ứng dụng trong Mạng và Truyền thông (Trường ĐH Công nghệ Thông tin — ĐHQG TP.HCM)
-* **Giảng viên hướng dẫn:** PGS.TS. Lê Kim Hùng, ThS. Lê Phạm Hoàng Trung
-* **Nhóm thực hiện:** Huỳnh Minh Hiếu (23520477) · Đỗ Ngọc Tường Vân (23521770)
+* **Giảng viên hướng dẫn:** PGS.TS. Lê Kim Hùng · ThS. Lê Phạm Hoàng Trung
+* **Nhóm thực hiện:** Huỳnh Minh Hiếu (`23520477`) · Đỗ Ngọc Tường Vân (`23521770`)
+* **Video Demo hệ thống:** [Xem trực tuyến trên Google Drive](https://drive.google.com/file/d/1l8XSk9W9yuwFzf1nDIUghbIY3awIAJTr/view?usp=sharing)
 
 ---
 
 ## 1. Tổng quan Kiến trúc Hệ thống
 
 ```text
-[ Hạ tầng Docker Lab Thật (13 Containers · 172.28.0.0/16) ]
-   web-nginx · app-api · postgres-db · redis-cache · coredns · net-gateway
-   Blackbox Exporter (HTTP/TCP/DNS/ICMP) · cAdvisor · Node Exporter
-                               │
-                               ▼
-            [ Prometheus (11 PromQL Rules, 5s) → Alertmanager Webhook ]
-                               │
-                               ▼ (JSON stream -> alert-collector:5000)
-┌──────────────────────────────────────────────────────────────────────────┐
-│ TẦNG 1: TIỀN XỬ LÝ & TRÍCH XUẤT ĐẶC TRƯNG (src/preprocessing/)          │
-│  • Làm sạch văn bản, ẩn danh IPv4 -> IP_ADDR                             │
-│  • Dense Sentence Embedding: all-MiniLM-L6-v2 (384 chiều, L2-normalized) │
-│  • Khoảng cách thời gian thích nghi:                                     │
-│      D_time(i,j) = 1 - exp(-|t_i - t_j| / tau)                           │
-│      tau = min(300, max(30, (t_max - t_min) / 6))                        │
-└──────────────────────────────────┬───────────────────────────────────────┘
-                                   ▼
-┌──────────────────────────────────────────────────────────────────────────┐
-│ TẦNG 2: PHÂN CỤM LAI KHÔNG GIÁM SÁT (src/clustering/)                    │
-│  • D(i,j) = alpha * D_semantic + (1 - alpha) * D_time   (alpha = 0.40)   │
-│  • Temporal HDBSCAN (min_cluster_size=4, min_samples=2) + Noise Reassign │
-│  • Đối chứng song song: Baseline 1 (Rule-Based) & Baseline 2 (TF-IDF)    │
-└──────────────────────────────────┬───────────────────────────────────────┘
-                                   ▼
-┌──────────────────────────────────────────────────────────────────────────┐
-│ TẦNG 3: SUY LUẬN NGUYÊN NHÂN GỐC & TÓM TẮT LLM (src/llm/ & notebooks/)  │
-│  • Chain-of-Thought Prompting + Guardrails chống ảo giác (xuất tiếng Việt│
-│    chuẩn JSON, tự thử lại nếu lỗi cú pháp, tự chờ HTTP 429 TPM)          │
-│  • Hỗ trợ đa backend: Groq / Google Gemini / OpenAI / Ollama / Mock      │
-│  • Nhánh On-premise: Qwen/Qwen2.5-3B-Instruct Fine-tuned QLoRA 4-bit     │
-└──────────────────────────────────┬───────────────────────────────────────┘
-                                   ▼
-       [ Streamlit NOC Command Center (http://localhost:8501 · 5 Tabs) ]
+[ Hạ tầng Docker Lab Thật (13 Containers · Mạng 172.28.0.0/16) ]
+  6 dịch vụ 4 tầng: net-gateway → web-nginx → app-api → postgres-db / redis-cache / coredns
+  7 giám sát/thu thập: prometheus · alertmanager · blackbox · cadvisor · node-exporter · grafana · alert-collector
+                                        │
+                                        ▼
+               [ Prometheus (11 luật PromQL, 5s) → Alertmanager Webhook ]
+                                        │
+                                        ▼ (Luồng JSON thật → alert-collector:5000)
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ TẦNG 1: TIỀN XỬ LÝ & TRÍCH XUẤT ĐẶC TRƯNG (src/preprocessing/preprocessor.py)  │
+│  • Chuẩn hóa chuỗi, ẩn danh IPv4 tĩnh -> <IP_ADDR> (giữ nguyên IP gốc cho LLM) │
+│  • Sentence Embedding: all-MiniLM-L6-v2 (vector 384 chiều, chuẩn hóa L2)       │
+│  • Khoảng cách thời gian mũ tự thích nghi:                                     │
+│      D_time(i, j) = 1 - exp(-|t_i - t_j| / tau)                                │
+│      tau = clip((t_max - t_min) / 6, 30s, 300s)                                │
+└───────────────────────────────────────┬────────────────────────────────────────┘
+                                        ▼
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ TẦNG 2: PHÂN CỤM LAI KHÔNG GIÁM SÁT (src/clustering/)                          │
+│  • Ma trận khoảng cách lai: D(i, j) = α·D_sem + (1 - α)·D_time   (α = 0.40)    │
+│  • Temporal HDBSCAN (metric='precomputed', min_cluster_size=4, min_samples=2)  │
+│  • Tái gán điểm biên có kiểm soát (d <= 0.55) & đối chứng Rule-Based / TF-IDF  │
+└───────────────────────────────────────┬────────────────────────────────────────┘
+                                        ▼
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ TẦNG 3: SUY LUẬN NGUYÊN NHÂN GỐC & TÓM TẮT (src/llm/ & notebooks/)             │
+│  • Nén JSON cụm (-40% token) + đính kèm Topology & chính sách SLA              │
+│  • Chain-of-Thought 4 bước + Guardrails cấm ảo giác IP · Retry HTTP 429        │
+│  • Cloud API: Groq (openai/gpt-oss-120b) / Gemini / OpenAI / Ollama / Fallback │
+│  • On-Premise: Qwen/Qwen2.5-3B-Instruct Fine-tuned QLoRA 4-bit v2 (0.96% param)│
+└───────────────────────────────────────┬────────────────────────────────────────┘
+                                        ▼
+          [ Streamlit NOC Command Center (http://localhost:8501 · 5 Tabs) ]
 ```
 
-> **Cam kết nguồn dữ liệu:** Toàn bộ dữ liệu thực nghiệm hạ tầng thật (**392 cảnh báo thật qua 6 vòng độc lập**) được sinh trực tiếp bởi **Prometheus & Alertmanager** trên cụm 13 container Docker thật khi gieo lỗi hệ thống (`docker stop`, `docker network disconnect`, `tc netem`). **Không sử dụng LLM để sinh tập dữ liệu cảnh báo.**
+> **Cam kết minh bạch dữ liệu (0% LLM tạo data):** Toàn bộ **392 cảnh báo thật** (6 vòng độc lập) được sinh trực tiếp bởi **Prometheus & Alertmanager** trên cụm 13 container Docker khi gieo sự cố thật (`docker stop`, `docker network disconnect`, `tc netem`). Bộ dữ liệu Fine-Tuning QLoRA v2 (`871 train / 118 val / 18 real hold-out`) cũng được xây dựng **0% bằng LLM** (từ cụm thật + Entity Randomization + bộ sinh luật topo + Runbook Ground Truth xác định).
 
 ---
 
-## 2. Tóm tắt Kết quả Thực nghiệm Đã Kiểm chứng
+## 2. Kết quả Thực nghiệm Đã Kiểm chứng
 
-### A. Hạ tầng Docker Lab Thật (6 vòng độc lập · 392 cảnh báo thật · 35 sự cố gieo thật)
+### A. Hạ tầng Docker Lab Thật (6 vòng độc lập · 392 cảnh báo thật · 35 sự cố)
 | Chỉ số đánh giá (Mean ± Std) | Baseline 1 (Rule-Based) | Baseline 2 (TF-IDF + ML) | **Proposed (Adaptive τ + Groq LLM)** |
 | :--- | :---: | :---: | :---: |
-| **Alert Reduction Rate (%)** | 90.77 ± 0.73 | 90.77 ± 0.73 | **86.26 ± 0.91** (392 → 54 cụm) |
-| **Incident Recall** | 1.000 ± 0.000 | 0.489 ± 0.086 | **0.828 ± 0.014** (29/29 sự cố đa alert) |
+| **Alert Reduction Rate (%)** | 90.77 ± 0.73 | 90.77 ± 0.73 | **86.26 ± 0.91** (`392 → 54 cụm`) |
+| **Incident Recall** | 1.000 ± 0.000 | 0.489 ± 0.086 | **0.828 ± 0.014** (`29/29 = 100%` đa alert) |
 | **Incident Precision** | 0.667 ± 0.000 | 0.000 ± 0.000 | **1.000 ± 0.000 (100%)** |
 | **Clustering Purity** | 0.473 ± 0.022 | 0.301 ± 0.025 | **0.987 ± 0.006 (98.7%)** |
 | **Adjusted Rand Index (ARI)** | 0.071 ± 0.010 | -0.031 ± 0.002 | **0.672 ± 0.076 (gấp 9.5×)** |
 | **Normalized Mutual Info (NMI)** | 0.304 ± 0.018 | 0.063 ± 0.005 | **0.838 ± 0.017 (gấp 2.76×)** |
-| **LLM Valid JSON / RCA Hit Rate** | N/A | N/A | **100% (45/45)** · **77.8% cụm (86.2% sự cố)** |
+| **Groq 120B JSON / RCA Hit Rate** | N/A | N/A | **100% (45/45)** · **86.2% sự cố (25/29)** |
 
-### B. Độ ổn định 5 Lần lặp Độc lập & Ablation Study (11 kịch bản · ~216 alerts/lần)
+### B. Độ ổn định 5 Lần lặp Độc lập & Ablation Study (11 kịch bản · 5 seeds · ~216 alerts/lần)
 | Phương pháp | Reduction (%) | Recall | Precision | ARI | NMI |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Baseline 1: Rule-Based | 51.48 ± 1.53 | 1.000 ± 0.000 | 0.944 ± 0.015 | 0.209 ± 0.003 | 0.676 ± 0.007 |
 | Baseline 2: TF-IDF + DBSCAN | 76.02 ± 0.19 | 1.000 ± 0.000 | 0.865 ± 0.001 | 0.213 ± 0.009 | 0.674 ± 0.005 |
-| Ablation: Pure Semantic ($\alpha=1.0$) | 87.13 ± 0.35 | 1.000 ± 0.000 | 0.626 ± 0.012 | 0.194 ± 0.010 | 0.547 ± 0.005 |
-| **Proposed: Hybrid ($\alpha=0.40$)** | **94.54 ± 0.35** | **0.909 ± 0.057** | **1.000 ± 0.000** | **0.715 ± 0.038** | **0.824 ± 0.014** |
+| Ablation: Pure Semantic ($\alpha = 1.0$) | 87.13 ± 0.35 | 1.000 ± 0.000 | 0.626 ± 0.012 | 0.194 ± 0.010 | 0.547 ± 0.005 |
+| **Proposed: Hybrid ($\alpha = 0.40$)** | **94.54 ± 0.35** | **0.909 ± 0.057** | **1.000 ± 0.000** | **0.715 ± 0.038** | **0.824 ± 0.014** |
 
-### C. Fine-Tuning LLM Thực tế (`Qwen/Qwen2.5-3B-Instruct`, QLoRA 4-bit trên Colab GPU T4)
-* LoRA `r=16, alpha=32` (huấn luyện **0.9607%** tham số: 29.9M / 3.1B), 3 Epochs trên 396 train / 99 val (`Val Loss: 0.1961 → 0.1735`, `Token Accuracy: 93.05%`).
-* Đánh giá tất định (`do_sample=False`) trên 40 mẫu Validation: **Valid JSON** `82.5% → 100.0%` · **Root Cause Host Acc** `45.0% → 100.0%` · **Priority Acc** `37.5% → 62.5%`.
+> *Ghi chú Ablation:* Tắt thành phần thời gian ($\alpha = 1.0$) làm ARI sụp giảm **-72.9%** (`0.715 → 0.194`) và Precision tụt xuống `0.626`.
+
+### C. Fine-Tuning QLoRA 4-bit v2 On-Premise (`Qwen/Qwen2.5-3B-Instruct` · Colab GPU T4)
+* **Cấu hình:** NF4 4-bit + Double Quantization, LoRA `r=16, alpha=32` trên 7 lớp chiếu (**29.93M / 3.12B = 0.9607%** tham số), 2 Epochs (`218 steps`), Val Loss hội tụ **`0.1544 → 0.1485`** (`Token Accuracy: 95.30%`).
+* **Dữ liệu chống rò rỉ:** `871` mẫu Train (`round_01..04` thật + Entity Randomization trên 10 hạ tầng ảo + cân bằng P2/P3/P4 + 11 kịch bản DN), `118` mẫu Val (**3 hạ tầng mới hoàn toàn**), `18` cụm thật Hold-out (`round_05 + round_06`).
+
+| Tập kiểm thử (`do_sample=False`) | Base `Qwen2.5-3B` | Cloud `Groq 120B` (Ref) | **QLoRA v2 `Qwen2.5-3B` (On-Prem)** |
+| :--- | :---: | :---: | :---: |
+| **18 Cụm Thật Hold-out — Root Cause Host** | 33.3% | 77.8% | **100.0% (+66.7%)** |
+| **18 Cụm Thật Hold-out — Priority P1–P4** | 88.9% | 77.8% | **100.0% (+11.1%)** |
+| **18 Cụm Thật Hold-out — Actionability** | 0.438 | 0.803 | **0.978 (+0.540)** |
+| **60 Mẫu Hạ tầng Mới — Root Cause Host** | 31.7% | — | **83.3% (+51.6%)** *(3 Topo Prom mới: 86.7%)* |
+| **60 Mẫu Hạ tầng Mới — IP Hallucination** | 0.0% | — | **0.0%** |
+
+### D. Đánh giá Con người Độc lập (Human Rubric — 2 Người chấm)
+* **7 cụm sự cố thật × 5 tiêu chí (thang 1–5) = 35 cặp điểm** do 2 thành viên chấm độc lập: Điểm trung bình **`4.53 / 5.00`** (Nguyên nhân gốc `4.14`, Phạm vi `4.50`, Súc tích `4.86`, Khả thi `4.43`, Không ảo giác `4.71`), tỷ lệ trùng khớp **`85.7%`** (`30/35`), **Cohen's Kappa $\kappa = 0.7235$** (*Substantial Agreement*).
 
 ---
 
-## 3. Cấu trúc Mã nguồn
+## 3. Cấu trúc Kho Mã nguồn
 
 ```text
 Network_Alert_Triage/
 ├── config/
-│   ├── alertmanager/alertmanager.yml # Định tuyến Webhook từ Alertmanager -> alert-collector
-│   ├── blackbox/blackbox.yml         # Cấu hình probe HTTP, TCP, DNS, ICMP
-│   ├── coredns/Corefile              # Zone DNS nội bộ thật (api.internal.local)
-│   ├── nginx/default.conf            # Reverse proxy Nginx -> app-api:8000
+│   ├── alertmanager/alertmanager.yml    # Định tuyến Webhook Alertmanager -> alert-collector:5000
+│   ├── blackbox/blackbox.yml            # Probe HTTP, TCP, DNS, ICMP thực tế
+│   ├── coredns/Corefile                 # Zone DNS nội bộ thật (api.internal.local)
+│   ├── nginx/default.conf               # Reverse proxy web-nginx -> app-api:8000
 │   ├── prometheus/
-│   │   ├── prometheus.yml            # Cấu hình scrape chu kỳ 5s
-│   │   └── alert_rules.yml           # 11 luật PromQL trên metric thật
-│   └── .env.example                  # Mẫu biến môi trường API Key
+│   │   ├── prometheus.yml               # Cấu hình scrape chu kỳ 5 giây
+│   │   └── alert_rules.yml              # 11 luật PromQL trên metric thật
+│   └── .env.example                     # Mẫu cấu hình API Key
 ├── notebooks/
-│   ├── finetune_lora_colab.ipynb     # Notebook Colab T4 fine-tune QLoRA 4-bit
-│   └── finetune_lora_kaggle.ipynb    # Bản tương thích Kaggle GPU
+│   └── finetune_lora_colab_v2.ipynb     # Notebook Google Colab GPU T4 huấn luyện & chấm QLoRA v2
 ├── results/
-│   ├── comparison_summary.md         # Bảng đối chứng phiên chạy gần nhất
-│   ├── real_runs_summary.md          # Bảng tổng hợp 6 vòng Docker Lab thật (Mean ± Std)
-│   ├── stability_summary.md          # Bảng ổn định 5 lần chạy & Ablation Study
-│   └── finetune_summary.md           # Bảng kết quả Fine-tune QLoRA 4-bit
+│   ├── comparison_summary.md            # Bảng đối chứng phiên chạy gần nhất
+│   ├── real_runs_summary.md             # Bảng tổng hợp 6 vòng Docker Lab thật (Mean ± Std)
+│   ├── stability_summary.md             # Bảng ổn định 5 lần chạy & Ablation Study
+│   └── finetune_summary.md              # Bảng kết quả Fine-Tuning QLoRA 4-bit v2
 ├── scripts/
-│   ├── inject_real_fault.py          # Gieo 7 sự cố hạ tầng thật (Docker/Linux tc/stress-ng)
-│   ├── run_real_rounds.py            # Tự động thu thập nhiều vòng cảnh báo thật (xáo trộn thứ tự)
-│   ├── evaluate_real_rounds.py       # Tính Mean ± Std & Root-Cause Hit Rate qua nhiều vòng thật
-│   ├── run_experiment.py             # CLI chạy đối chứng 3 hệ thống (dữ liệu thật hoặc benchmark)
-│   ├── run_stability_experiment.py   # Chạy lặp N lần + Ablation Study (Pure Semantic vs Hybrid)
-│   ├── prepare_finetune_data.py      # Tạo tập instruction-tuning JSONL (396 train / 99 val)
-│   └── evaluate_human_rubric.py      # Xuất bảng Excel 2 người chấm & tính Cohen's Kappa
+│   ├── inject_real_fault.py             # Gieo 7 sự cố thật trên Docker Lab (stop/disconnect/tc/stress)
+│   ├── run_real_rounds.py               # Thu thập N vòng cảnh báo thật độc lập (xáo trộn thứ tự)
+│   ├── evaluate_real_rounds.py          # Tính Mean ± Std & RCA Hit Rate qua nhiều vòng thật
+│   ├── run_experiment.py                # CLI chạy đối chứng 3 hệ thống (dữ liệu thật / benchmark)
+│   ├── run_stability_experiment.py      # Chạy 5-Run Stability & Ablation Study (α=1.0 vs α=0.40)
+│   ├── prepare_finetune_data_v2.py      # Tạo bộ dữ liệu QLoRA v2 chống rò rỉ (0% LLM tạo data)
+│   └── evaluate_human_rubric.py         # Xuất mẫu chấm 2 người & tính Cohen's Kappa
 ├── src/
-│   ├── clustering/                   # Temporal HDBSCAN + Baseline Rule-Based & TF-IDF
+│   ├── clustering/
+│   │   ├── temporal_clustering.py       # Temporal HDBSCAN + tái gán điểm biên có kiểm soát
+│   │   └── baseline_clustering.py       # Baseline 1 (Rule-Based) & Baseline 2 (TF-IDF + DBSCAN)
 │   ├── dashboard/
-│   │   ├── alert_collector.py        # Flask Webhook receiver (cổng 5000) ghi live_alerts.json
-│   │   └── app.py                    # Giao diện Streamlit NOC Command Center (5 Tabs)
-│   ├── data_generator/               # 11 kịch bản chuẩn & topo 21 node (cho 5-run benchmark)
-│   ├── evaluation/metrics.py         # Reduction, Recall, Precision, Purity, ARI, NMI, Hallucination
+│   │   ├── alert_collector.py           # Flask Webhook receiver (cổng 5000) ghi JSON cảnh báo thật
+│   │   └── app.py                       # Giao diện Streamlit NOC Command Center (5 Tabs)
+│   ├── data_generator/
+│   │   ├── fault_scenarios.py           # Topo mạng doanh nghiệp 21 node & 11 kịch bản chuẩn
+│   │   └── alert_generator.py           # Bộ sinh dữ liệu quy tắc (dùng cho 5-Run & Ablation)
+│   ├── evaluation/metrics.py            # ARR, Recall, Precision, Purity, ARI, NMI, Hallucination
 │   ├── llm/
-│   │   ├── llm_client.py             # Multi-backend Client (Groq/Gemini/OpenAI/Ollama) + retry 429/JSON
-│   │   ├── prompts.py                # CoT Prompts + Guardrails chống ảo giác (xuất tiếng Việt)
-│   │   └── mock_llm.py               # Mock client chạy offline không tốn API
-│   ├── preprocessing/preprocessor.py # Chuẩn hóa IP, MiniLM Embedding & Adaptive Temporal Decay
-│   ├── real_lab/app_api.py           # Backend API thật kiểm tra kết nối Postgres/Redis/CoreDNS
-│   └── pipeline.py                   # Bộ điều phối toàn bộ đường ống AIOps
-├── tests/test_pipeline.py            # Unit & Integration Tests tự động (3/3 pass)
-├── docker-compose.yml                # Cụm 13 container Docker Lab thật
-├── Dockerfile.alert-collector        # Image dịch vụ thu thập Webhook
-├── Dockerfile.app-api                # Image Backend API thật
-├── Dockerfile.net-gateway            # Image Linux Gateway (iproute2, tc netem, stress-ng)
-└── requirements.txt                  # Danh sách thư viện Python
+│   │   ├── llm_client.py                # Multi-backend (Groq/Gemini/OpenAI/Ollama) + retry 429/JSON
+│   │   ├── prompts.py                   # CoT 4 bước + Guardrails tiếng Việt chống ảo giác
+│   │   └── mock_llm.py                  # Mock LLM chạy offline không cần API Key
+│   ├── preprocessing/preprocessor.py    # Ẩn danh IP, MiniLM Embedding (384D) & Adaptive τ
+│   ├── real_lab/app_api.py              # Backend API thật kết nối PostgreSQL, Redis, CoreDNS
+│   └── pipeline.py                      # Bộ điều phối toàn bộ đường ống AIOps
+├── tests/test_pipeline.py               # Unit & Integration Tests tự động (3/3 PASS)
+├── docker-compose.yml                   # Hạ tầng 13 container Docker Lab thật
+├── Dockerfile.alert-collector           # Image dịch vụ thu thập Webhook
+├── Dockerfile.app-api                   # Image Backend API thật
+├── Dockerfile.net-gateway               # Image Linux Gateway (iproute2, tc netem, stress-ng)
+└── requirements.txt                     # Danh sách thư viện Python
 ```
 
 ---
 
-## 4. Hướng dẫn Cài đặt & Triển khai Chi tiết (Từng bước)
+## 4. Hướng dẫn Cài đặt & Triển khai Từng bước (Reproducibility Guide)
 
-### Yêu cầu hệ thống (Prerequisites)
-* **Hệ điều hành:** Windows 10/11 (PowerShell 5.1+) hoặc Linux/macOS.
+### Yêu cầu môi trường
+* **Hệ điều hành:** Windows 10/11 (PowerShell 5.1+) hoặc Linux / macOS.
 * **Python:** `3.9` – `3.11` (đã kiểm thử ổn định trên `Python 3.9.13`).
-* **Docker Desktop** (bật sẵn nếu chạy cụm Docker Lab thật 13 container).
-* **RAM tối thiểu:** 8 GB (khuyến nghị 16 GB khi bật đồng thời 13 container Docker + SentenceTransformer).
-* **Khóa API LLM (miễn phí):** Tối thiểu 1 trong 2 khóa `GROQ_API_KEY` (tạo tại [console.groq.com](https://console.groq.com)) hoặc `GEMINI_API_KEY` (tạo tại [aistudio.google.com](https://aistudio.google.com)). Nếu chỉ muốn chạy thử offline, dùng `--llm-provider mock`.
+* **Docker Desktop** (cần bật nếu chạy cụm Docker Lab 13 container thật).
+* **RAM tối thiểu:** 8 GB (khuyến nghị 16 GB).
+* **API Key (tùy chọn, miễn phí):** `GROQ_API_KEY` ([console.groq.com](https://console.groq.com)) hoặc `GEMINI_API_KEY` ([aistudio.google.com](https://aistudio.google.com)). Nếu không có API key, hệ thống vẫn chạy đầy đủ bằng `--llm-provider mock`.
 
 ---
 
 ### Bước 1: Clone mã nguồn & cài đặt môi trường ảo Python
 
-**Trên Windows (PowerShell):**
+**Windows (PowerShell):**
 ```powershell
 git clone https://github.com/mhieudzvcl/Network_Alert_Triage.git
 cd Network_Alert_Triage
@@ -154,7 +171,7 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-**Trên Linux / macOS:**
+**Linux / macOS:**
 ```bash
 git clone https://github.com/mhieudzvcl/Network_Alert_Triage.git
 cd Network_Alert_Triage
@@ -169,150 +186,134 @@ pip install -r requirements.txt
 
 ### Bước 2: Cấu hình biến môi trường (`config/.env`)
 
-Sao chép tệp mẫu và điền khóa API của bạn (tệp `config/.env` đã được đưa vào `.gitignore`, không bao giờ bị đẩy lên Git):
-
 ```powershell
 copy config\.env.example config\.env
 ```
 
-Mở `config/.env` và điền khóa API (chỉ cần điền provider bạn muốn dùng):
+Mở `config/.env` và điền khóa API của provider bạn muốn sử dụng (tệp `config/.env` đã được bỏ qua bởi `.gitignore`):
 ```ini
 LLM_PROVIDER=groq
-GROQ_API_KEY=gsk_your_real_groq_key_here
-GEMINI_API_KEY=AIza_your_real_gemini_key_here
+GROQ_API_KEY=gsk_your_groq_api_key
+GEMINI_API_KEY=AIza_your_gemini_api_key
 OLLAMA_BASE_URL=http://localhost:11434
 ```
 
 ---
 
-### Bước 3: Kiểm tra nhanh toàn hệ thống bằng Unit Test
+### Bước 3: Kiểm thử tự động (Unit & Integration Tests)
 
-Chạy bộ kiểm thử tự động để xác nhận các module tiền xử lý, phân cụm, baseline và đánh giá hoạt động chính xác:
 ```powershell
 .\.venv\Scripts\python.exe -m unittest tests\test_pipeline.py -v
 ```
-Kết quả mong đợi: `Ran 3 tests ... OK`.
+Kết quả chuẩn: `Ran 3 tests ... OK`.
 
 ---
 
-### Bước 4: Triển khai cụm Docker Lab Thật (13 Containers)
+### Bước 4: Khởi chạy cụm Docker Lab Thật (13 Containers)
 
-Mở **Docker Desktop**, sau đó dựng và khởi chạy toàn bộ 13 container:
+Mở **Docker Desktop**, đợi Engine sẵn sàng rồi chạy:
 ```powershell
 docker compose up -d --build
 docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 ```
 
-**Bảng cổng truy cập các dịch vụ trong Docker Lab (`172.28.0.0/16`):**
-| Dịch vụ | URL / Cổng Host | Chức năng |
+| Dịch vụ | URL / Cổng Host | Vai trò |
 | :--- | :--- | :--- |
-| **Web Nginx** | `http://localhost:8088/api/health` | Reverse proxy hướng người dùng |
-| **Backend App-API** | `http://localhost:8000/health` | API thật kết nối PostgreSQL, Redis, CoreDNS |
-| **Prometheus** | `http://localhost:9090/alerts` | Xem 11 luật cảnh báo PromQL thời gian thực |
-| **Alertmanager** | `http://localhost:9093` | Xem cảnh báo đang kích hoạt và định tuyến Webhook |
-| **Alert Collector** | `http://localhost:5000/alerts` | API hứng Webhook và ghi `results/live_alerts.json` |
-| **Blackbox Exporter** | `http://localhost:9115` | Probe HTTP, TCP, DNS, ICMP |
-| **cAdvisor / Grafana** | `http://localhost:8080` / `:3000` | Giám sát tài nguyên container & đồ thị (`admin`/`admin123`) |
+| **Web Nginx** | `http://localhost:8088/api/health` | Reverse Proxy tầng giao tiếp người dùng |
+| **App API** | `http://localhost:8000/health` | Backend thật kiểm tra PostgreSQL, Redis, CoreDNS |
+| **Prometheus** | `http://localhost:9090/alerts` | Đánh giá 11 luật PromQL thời gian thực (5s) |
+| **Alertmanager** | `http://localhost:9093` | Quản lý & đẩy cảnh báo Webhook |
+| **Alert Collector** | `http://localhost:5000/alerts` | Nhận JSON Webhook & ghi `results/live_alerts.json` |
+| **Blackbox / cAdvisor / Grafana** | `:9115` · `:8080` · `:3000` | Probe mạng, metric container & dashboard (`admin`/`admin123`) |
 
 ---
 
-### Bước 5: Gieo sự cố hạ tầng thật (Fault Injection) & Thu thập cảnh báo
+### Bước 5: Gieo sự cố thật & Thu thập cảnh báo
 
-#### Cách A — Gieo 1 vòng tiêu chuẩn (~56–68 cảnh báo thật, mất ~6 phút)
+#### Cách 1 — Gieo nhanh 1 sự cố hoặc 1 vòng chuẩn (~6 phút)
 ```powershell
-# Xem danh sách 7 sự cố thật hỗ trợ (db_outage, dns_outage, cache_outage, network_partition, web_outage, network_latency, cpu_stress)
+# Liệt kê 7 sự cố thật hỗ trợ (db_outage, dns_outage, cache_outage, network_partition, web_outage, network_latency, cpu_stress)
 .\.venv\Scripts\python.exe scripts\inject_real_fault.py --action list
 
-# Chạy 1 chuỗi gieo lỗi hoàn chỉnh -> tự lưu results/live_alerts.json & results/live_ground_truth.json
+# Gieo thử 1 sự cố thật trong 25 giây (tự động khôi phục container sau khi kết thúc)
+.\.venv\Scripts\python.exe scripts\inject_real_fault.py --action inject --scenario db_outage --duration 25
+
+# Chạy trọn 1 vòng gieo lỗi chuẩn -> lưu results/live_alerts.json & results/live_ground_truth.json
 .\.venv\Scripts\python.exe scripts\inject_real_fault.py --action run-suite --duration 35 --cooldown 25
 
-# Hoặc gieo lẻ 1 sự cố bất kỳ (tự động khôi phục sau 35s)
-.\.venv\Scripts\python.exe scripts\inject_real_fault.py --action inject --scenario db_outage --duration 35
-
-# Khôi phục khẩn cấp toàn bộ container về trạng thái khỏe mạnh
+# Khôi phục toàn bộ container về trạng thái khỏe mạnh nếu dừng ngang
 .\.venv\Scripts\python.exe scripts\inject_real_fault.py --action restore
 ```
 
-#### Cách B — Thu thập nhiều vòng độc lập (~300–400 cảnh báo thật) & tính Mean ± Std
+#### Cách 2 — Tái lập Thực nghiệm Đa vòng (6 vòng độc lập, xáo trộn thứ tự sự cố)
 ```powershell
-# Thu thập 5 vòng độc lập (tự xáo trộn thứ tự sự cố mỗi vòng, lưu vào results/real_runs/round_XX/)
-.\.venv\Scripts\python.exe scripts\run_real_rounds.py --rounds 5 --duration 35 --cooldown 25
+# Thu thập 6 vòng cảnh báo thật lưu vào results/real_runs/round_01..06/
+.\.venv\Scripts\python.exe scripts\run_real_rounds.py --rounds 6 --duration 35 --cooldown 25
 
-# Đánh giá phân cụm + RCA Hit Rate trên tất cả các vòng đã thu (dùng groq hoặc mock)
+# Đánh giá đối chứng 3 hệ thống (Mean ± Std) & RCA Hit Rate qua tất cả các vòng
 .\.venv\Scripts\python.exe scripts\evaluate_real_rounds.py --llm-provider groq
 ```
-Kết quả tổng hợp được xuất ra `results/real_runs_summary.md` và `results/real_runs_summary.json`.
 
 ---
 
-### Bước 6: Chạy Pipeline AIOps & Đối chứng 3 Hệ thống (CLI)
+### Bước 6: Chạy Pipeline Đối chứng, 5-Run Stability & Ablation Study (CLI)
 
 ```powershell
-# 1. Chạy trên cảnh báo thật từ Docker Lab với Groq LLM (khuyến nghị)
+# 1. Đối chứng 3 hệ thống trên cảnh báo thật (Groq LLM hoặc --llm-provider mock nếu offline)
 .\.venv\Scripts\python.exe scripts\run_experiment.py --input-file results\live_alerts.json --llm-provider groq
 
-# 2. Chạy với Google Gemini
-.\.venv\Scripts\python.exe scripts\run_experiment.py --input-file results\live_alerts.json --llm-provider gemini --llm-model gemini-3.8-flash
+# 2. Chạy đối chứng nhanh trên 11 kịch bản chuẩn (không cần bật Docker)
+.\.venv\Scripts\python.exe scripts\run_experiment.py --llm-provider mock
 
-# 3. Chạy thử offline không cần API Key (Mock LLM)
-.\.venv\Scripts\python.exe scripts\run_experiment.py --input-file results\live_alerts.json --llm-provider mock
-
-# 4. Tùy chỉnh hằng số thời gian tau thủ công (mặc định: tự thích nghi [30s..300s])
-.\.venv\Scripts\python.exe scripts\run_experiment.py --input-file results\live_alerts.json --alpha 0.40 --tau 45 --llm-provider groq
-
-# 5. Chạy kiểm chứng độ ổn định 5 lần độc lập & Ablation Study (11 kịch bản benchmark)
+# 3. Tái lập thí nghiệm 5-Run Stability & Ablation Study (Pure Semantic α=1.0 vs Hybrid α=0.40)
 .\.venv\Scripts\python.exe scripts\run_stability_experiment.py --runs 5 --llm-provider mock
 ```
 
-Sau khi chạy, các tệp kết quả được xuất vào thư mục `results/`:
-* `results/full_experiment_report.json`: Báo cáo chi tiết toàn bộ cụm, nhãn và phân tích LLM.
-* `results/comparison_summary.md`: Bảng đối chứng 3 hệ thống (Rule-Based, TF-IDF, Proposed).
-* `results/metrics_comparison.png`: Biểu đồ cột so sánh hiệu năng 300 DPI.
-
 ---
 
-### Bước 7: Khởi chạy Giao diện Trực quan hóa NOC Dashboard (Streamlit)
+### Bước 7: Mở Giao diện Điều hành NOC (Streamlit Dashboard)
 
 ```powershell
 .\.venv\Scripts\streamlit.exe run src\dashboard\app.py
 ```
 
-Mở trình duyệt tại **`http://localhost:8501`**. Dashboard gồm **5 Tab chức năng**:
-1. **🌐 Giám Sát & Topology:** Sơ đồ Topology 4 tầng hiển thị 13 container thật kèm số lượng cảnh báo, biểu đồ Alert Storm Timeline và bảng lọc dữ liệu.
-2. **🔍 Phân Cụm Hybrid:** Chiếu không gian vector 384 chiều về 2D bằng PCA, quy mô từng cụm và danh sách cảnh báo thành viên.
-3. **🧠 Triage & Phân Tích LLM:** Thẻ sự cố 2 cột tiếng Việt (Nguyên nhân gốc, mức P1–P4, độ tin cậy, thiết bị bị ảnh hưởng, danh sách bước khắc phục đánh số, chuỗi Chain-of-Thought và Báo cáo bàn giao ca trực).
-4. **📈 Đối Chứng & Fine-Tune:** Biểu đồ Bar/Radar 3 hệ thống, bảng 6 vòng Docker Lab thật, bảng 5-Run Stability + Ablation và đồ thị hội tụ QLoRA 4-bit.
-5. **📋 Kiến Trúc & Rubric:** Bảng đối chiếu SOTA (Alertmanager, AlertStorm, RCACopilot, Xpert) và khung Rubric môn học.
+Truy cập **`http://localhost:8501`**. Giao diện gồm **5 Tab**:
+1. **Tổng quan & Topology:** 5 thẻ KPI tổng hợp, sơ đồ Topology 4 tầng 13 container thật và dòng thời gian Alert Storm.
+2. **Phân cụm Hybrid:** Chiếu không gian vector ngữ nghĩa 384D về 2D (PCA) và phân bố kích thước cụm.
+3. **Sự cố & Phân tích LLM:** Hàng đợi sự cố ưu tiên P1–P4 kèm thẻ phân tích tiếng Việt 2 cột (nguyên nhân gốc, thiết bị bị ảnh hưởng, 5 bước khắc phục cụ thể, chuỗi suy luận CoT).
+4. **Đối chứng & Fine-Tune:** Biểu đồ so sánh 3 hệ thống, biến thiên ARI 6 vòng thật, 5-Run Stability/Ablation và đối chứng 3 chiều QLoRA v2.
+5. **Kiến trúc & Rubric:** Sơ đồ đường ống 3 tầng, bảng đối chiếu SOTA và tiêu chí đánh giá.
 
 ---
 
-### Bước 8: Đánh giá Rubric 2 Người chấm (Cohen's Kappa) & Fine-Tuning QLoRA 4-bit
+### Bước 8: Tái lập Fine-Tuning QLoRA 4-bit v2 & Human Rubric
 
-#### A. Quy trình chấm Rubric 2 người độc lập
+#### A. Huấn luyện & Kiểm định QLoRA 4-bit v2 (Google Colab GPU T4 miễn phí)
 ```powershell
-# 1. Xuất bảng chấm Excel chuẩn hóa từ báo cáo LLM mới nhất (results/human_evaluation_scores.xlsx)
+# Sinh 3 tập dữ liệu JSONL chống rò rỉ (0% LLM tạo data):
+#   results/finetune_train_v2.jsonl (871 mẫu)
+#   results/finetune_val_v2.jsonl (118 mẫu trên 3 hạ tầng mới)
+#   results/finetune_test_real_docker.jsonl (18 cụm thật Hold-out vòng 5-6)
+.\.venv\Scripts\python.exe scripts\prepare_finetune_data_v2.py
+```
+Sau đó mở **Google Colab** → chọn Runtime **T4 GPU** → tải lên `notebooks/finetune_lora_colab_v2.ipynb` cùng 3 tệp `.jsonl` trên và bấm **Run All** để huấn luyện `Qwen/Qwen2.5-3B-Instruct` 4-bit NF4 và đánh giá đối chứng 3 chiều (`do_sample=False`, `max_length=2560`, `max_new_tokens=512`).
+
+#### B. Quy trình chấm Rubric 2 người độc lập (Cohen's Kappa)
+```powershell
+# 1. Tạo bảng chấm chuẩn từ báo cáo LLM mới nhất
 .\.venv\Scripts\python.exe scripts\evaluate_human_rubric.py --init
 
-# 2. Hai thành viên chấm điểm độc lập (1-5) cho 5 tiêu chí vào cột annotator1_* và annotator2_*
-# 3. Tính điểm trung bình và hệ số đồng thuận Cohen's Kappa:
+# 2. Hai người chấm độc lập điểm 1-5 cho 5 tiêu chí vào file CSV/Excel rồi tính Cohen's Kappa:
 .\.venv\Scripts\python.exe scripts\evaluate_human_rubric.py --compute
 ```
-
-#### B. Tái lập Fine-Tuning QLoRA 4-bit trên Google Colab (GPU T4 miễn phí)
-```powershell
-# 1. Sinh tập dữ liệu huấn luyện Instruction-Tuning (396 train / 99 val JSONL)
-.\.venv\Scripts\python.exe scripts\prepare_finetune_data.py
-```
-2. Mở Google Colab → chọn Runtime **GPU T4** → tải lên `notebooks/finetune_lora_colab.ipynb` cùng 2 tệp `results/finetune_train.jsonl` và `results/finetune_val.jsonl`.
-3. Chạy tuần tự toàn bộ các cell (`Run All`) để huấn luyện `Qwen/Qwen2.5-3B-Instruct` 4-bit NF4 trong 3 epochs và thu bảng đối chứng Base vs Fine-Tuned (`finetune_comparison.json`).
 
 ---
 
 ## 5. Xử lý Sự cố Thường gặp (Troubleshooting)
 
-* **Lỗi `HTTP 429 rate_limit_exceeded` khi gọi Groq miễn phí:** Gói miễn phí Groq giới hạn 8,000 TPM (token/phút) và 200,000 TPD (token/ngày). `LLMClient` tự động đọc thời gian chờ `"try again in Xs"` để nghỉ và gọi tiếp. Nếu chạm trần TPD trong ngày, hãy đổi sang `--llm-provider gemini` hoặc `--llm-provider ollama` (chạy cục bộ không giới hạn).
-* **Lỗi `failed to connect to the docker API` trên Windows:** Hãy mở ứng dụng **Docker Desktop** và đợi biểu tượng trạng thái chuyển sang *Engine running* trước khi chạy `docker compose up -d`.
-* **Dừng và dọn dẹp hạ tầng Docker Lab sau khi thử nghiệm:**
+* **Lỗi `HTTP 429 rate_limit_exceeded` với Groq Free Tier:** Groq giới hạn 8,000 TPM và 200,000 TPD. `LLMClient` đã tự đọc thông báo `"try again in Xs"` để đợi và thử lại. Nếu hết hạn mức ngày, hãy chuyển sang `--llm-provider gemini`, `--llm-provider ollama` (cục bộ), hoặc `--llm-provider mock`.
+* **Lỗi không kết nối được Docker Daemon trên Windows:** Đảm bảo ứng dụng **Docker Desktop** đang mở ở trạng thái *Engine running* trước khi chạy `docker compose up -d`.
+* **Dừng và giải phóng tài nguyên Docker Lab sau khi sử dụng:**
   ```powershell
   docker compose down
   ```
