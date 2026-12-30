@@ -1603,6 +1603,7 @@ with tab3:
 with tab4:
     real_runs_data = load_json_if_exists(str(RESULTS_DIR / "real_runs_summary.json"))
     stability_data = load_json_if_exists(str(RESULTS_DIR / "stability_report.json"))
+    ft_v2_data = load_json_if_exists(str(RESULTS_DIR / "finetune_v2_results_fixed.json"))
     ft_data = load_json_if_exists(str(RESULTS_DIR / "finetune_comparison.json"))
 
     eval_views = ["Phiên hiện tại"]
@@ -1610,7 +1611,7 @@ with tab4:
         eval_views.append("Docker Lab thật (6 vòng)")
     if stability_data and "results" in stability_data:
         eval_views.append("Độ ổn định & Ablation (5 lần)")
-    if ft_data and "base_model" in ft_data and "finetuned_model" in ft_data:
+    if (ft_v2_data and "real_docker_holdout_18" in ft_v2_data) or (ft_data and "base_model" in ft_data and "finetuned_model" in ft_data):
         eval_views.append("Fine-Tune QLoRA 4-bit")
 
     selected_eval = st.radio(
@@ -1754,7 +1755,7 @@ with tab4:
                     })
             st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
             st.dataframe(pd.DataFrame(rr_rows), width="stretch", hide_index=True)
-            st.caption("Lưu ý: Recall của Proposed đạt 100% (29/29) trên toàn bộ sự cố đa cảnh báo; 6 sự cố cpu_stress chỉ sinh 1 alert đơn lẻ nhỏ hơn min_cluster_size=4.")
+            st.caption("Lưu ý: Recall của Proposed đạt 100% (29/29) trên toàn bộ sự cố đa cảnh báo; 6 sự cố network_latency chỉ sinh 1 alert đơn lẻ nhỏ hơn min_cluster_size=4.")
 
     # --- VIEW 3: Độ ổn định & Ablation (5 lần) ---
     elif selected_eval == "Độ ổn định & Ablation (5 lần)" and stability_data:
@@ -1785,7 +1786,93 @@ with tab4:
         render_chart(fig_ab, height=360)
         st.dataframe(pd.DataFrame(s_rows), width="stretch", hide_index=True)
 
-    # --- VIEW 4: Fine-Tune QLoRA 4-bit ---
+    # --- VIEW 4: Fine-Tune QLoRA 4-bit (Ưu tiên v2 In-Domain + Unseen Multi-Topology) ---
+    elif selected_eval == "Fine-Tune QLoRA 4-bit" and ft_v2_data and "real_docker_holdout_18" in ft_v2_data:
+        bm = ft_v2_data["real_docker_holdout_18"]["base_qwen25_3b"]
+        fm = ft_v2_data["real_docker_holdout_18"]["qlora_v2_qwen25_3b"]
+        gm = ft_v2_data["real_docker_holdout_18"]["groq_120b_ref_r5"]
+        un_b = ft_v2_data["unseen_multi_topology_60"]["base_qwen25_3b"]
+        un_f = ft_v2_data["unseen_multi_topology_60"]["qlora_v2_qwen25_3b"]
+
+        section_header(
+            "Fine-Tuning LLM Cục bộ bằng QLoRA 4-bit v2 (0% LLM tạo data)",
+            "Qwen/Qwen2.5-3B-Instruct · LoRA r=16, alpha=32 (0.96% tham số) · 871 train / 118 val / 18 cụm thật Hold-out (Vòng 5–6)",
+        )
+        st.markdown(
+            f"""
+            <div class="kpi-grid-4">
+              <div class="kpi-card">
+                <div class="kpi-label">Root Cause Host (18 cụm thật)</div>
+                <div class="kpi-value kpi-value-accent" style="--valcolor:#10B981;">{fm['root_cause_host_accuracy']:.1f}%</div>
+                <div class="kpi-foot">Base: {bm['root_cause_host_accuracy']:.1f}% · Groq 120B: {gm['root_cause_host_accuracy_r5']:.1f}%</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Priority P1–P4 (18 cụm thật)</div>
+                <div class="kpi-value kpi-value-accent" style="--valcolor:#10B981;">{fm['priority_accuracy']:.1f}%</div>
+                <div class="kpi-foot">Valid JSON: {fm['valid_json_rate']:.0f}% · Actionability: {fm['actionability_score']:.3f}</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Unseen Multi-Topo (60 mẫu mới)</div>
+                <div class="kpi-value kpi-value-accent" style="--valcolor:#60A5FA;">{un_f['root_cause_host_accuracy']:.1f}%</div>
+                <div class="kpi-foot">Base: {un_b['root_cause_host_accuracy']:.1f}% (+{un_f['root_cause_host_accuracy'] - un_b['root_cause_host_accuracy']:.1f}%) · Ảo giác IP: {un_f['ip_hallucination_rate']:.1f}%</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Hội tụ Huấn luyện (2 Epochs)</div>
+                <div class="kpi-value">0.1485</div>
+                <div class="kpi-foot">Val Loss (218 steps) · Token Acc: 95.30%</div>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        col_ft1, col_ft2 = st.columns(2)
+        with col_ft1:
+            ft_labels = ["Root Cause Host (%)", "Priority Acc (%)", "Actionability (×100)", "Unseen Topo Host (%)"]
+            fig_ft = go.Figure(data=[
+                go.Bar(
+                    name="Base Qwen2.5-3B",
+                    x=ft_labels,
+                    y=[bm["root_cause_host_accuracy"], bm["priority_accuracy"], bm["actionability_score"] * 100, un_b["root_cause_host_accuracy"]],
+                    marker_color="#64748B",
+                    text=[f"{bm['root_cause_host_accuracy']:.1f}%", f"{bm['priority_accuracy']:.1f}%", f"{bm['actionability_score']*100:.1f}", f"{un_b['root_cause_host_accuracy']:.1f}%"],
+                    textposition="outside",
+                ),
+                go.Bar(
+                    name="Groq 120B (Cloud Ref)",
+                    x=ft_labels[:3],
+                    y=[gm["root_cause_host_accuracy_r5"], gm["priority_accuracy_r5"], gm["actionability_score"] * 100],
+                    marker_color="#3B82F6",
+                    text=[f"{gm['root_cause_host_accuracy_r5']:.1f}%", f"{gm['priority_accuracy_r5']:.1f}%", f"{gm['actionability_score']*100:.1f}"],
+                    textposition="outside",
+                ),
+                go.Bar(
+                    name="QLoRA v2 (3B On-Prem)",
+                    x=ft_labels,
+                    y=[fm["root_cause_host_accuracy"], fm["priority_accuracy"], fm["actionability_score"] * 100, un_f["root_cause_host_accuracy"]],
+                    marker_color="#10B981",
+                    text=[f"{fm['root_cause_host_accuracy']:.1f}%", f"{fm['priority_accuracy']:.1f}%", f"{fm['actionability_score']*100:.1f}", f"{un_f['root_cause_host_accuracy']:.1f}%"],
+                    textposition="outside",
+                ),
+            ])
+            fig_ft.update_layout(barmode="group", title="Đối chứng 3 Mô hình (18 cụm thật Hold-out & 60 mẫu Topo mới)", yaxis_range=[0, 118])
+            render_chart(fig_ft, height=370)
+
+        with col_ft2:
+            logs = ft_v2_data.get("train_log_history", [])
+            tr_steps = [e["step"] for e in logs if "loss" in e]
+            tr_loss = [e["loss"] for e in logs if "loss" in e]
+            ev_steps = [e["step"] for e in logs if "eval_loss" in e]
+            ev_loss = [e["eval_loss"] for e in logs if "eval_loss" in e]
+            if tr_steps:
+                fig_loss = go.Figure()
+                fig_loss.add_trace(go.Scatter(x=tr_steps, y=tr_loss, mode="lines+markers", name="Training Loss (871 mẫu)", line=dict(color="#3B82F6", width=2.5)))
+                if ev_steps:
+                    fig_loss.add_trace(go.Scatter(x=ev_steps, y=ev_loss, mode="lines+markers", name="Val Loss (118 Unseen Topo)", line=dict(color="#10B981", width=3), marker=dict(size=9)))
+                fig_loss.update_layout(title="Hội tụ Loss QLoRA v2 qua 218 Steps / 2 Epochs (Token Acc: 95.30%)", xaxis_title="Training Step", yaxis_title="Cross-Entropy Loss")
+                render_chart(fig_loss, height=370)
+
+    # Fallback: Fine-Tune QLoRA v1 (nếu chỉ có finetune_comparison.json)
     elif selected_eval == "Fine-Tune QLoRA 4-bit" and ft_data:
         b_m = ft_data["base_model"]
         f_m = ft_data["finetuned_model"]
